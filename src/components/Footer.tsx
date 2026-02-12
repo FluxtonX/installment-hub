@@ -53,7 +53,7 @@ const Footer = () => {
               </li>
               <li className="flex items-start gap-2">
                 <MapPin className="h-4 w-4 text-primary mt-0.5" />
-                Mumbai, Maharashtra, India
+                123, Main Street, City, State, Country
               </li>
             </ul>
           </div>
