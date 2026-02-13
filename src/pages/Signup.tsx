@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { Link } from "react-router-dom";
-import { Smartphone, Mail, Lock, User, ShieldCheck, TrendingUp, Phone } from "lucide-react";
+import { Smartphone, Mail, Lock, User, TrendingUp, Phone } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -19,12 +19,6 @@ const roles = [
     label: "Investor",
     description: "Invest & earn returns",
     icon: TrendingUp,
-  },
-  {
-    value: "admin",
-    label: "Admin",
-    description: "Manage the platform",
-    icon: ShieldCheck,
   },
 ];
 
@@ -55,7 +49,7 @@ const Signup = () => {
           {/* Role Selection */}
           <div className="space-y-3">
             <Label className="text-sm font-medium">I want to</Label>
-            <RadioGroup value={role} onValueChange={setRole} className="grid grid-cols-3 gap-3">
+            <RadioGroup value={role} onValueChange={setRole} className="grid grid-cols-2 gap-3">
               {roles.map((r) => (
                 <label
                   key={r.value}
