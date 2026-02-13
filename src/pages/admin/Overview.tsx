@@ -4,16 +4,16 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 const stats = [
   { title: "Total Investors", value: "1,245", change: "+12%", up: true, icon: TrendingUp, color: "text-emerald-500" },
   { title: "EMI Users", value: "3,872", change: "+8%", up: true, icon: Users, color: "text-primary" },
-  { title: "Total Revenue", value: "₹42.5L", change: "+18%", up: true, icon: IndianRupee, color: "text-amber-500" },
+  { title: "Total Revenue", value: "PKR 42.5L", change: "+18%", up: true, icon: IndianRupee, color: "text-amber-500" },
   { title: "Active EMIs", value: "2,156", change: "-3%", up: false, icon: CreditCard, color: "text-rose-500" },
 ];
 
 const recentActivities = [
-  { user: "Rahul Sharma", action: "New EMI started", amount: "₹15,999", time: "2 min ago" },
-  { user: "Priya Patel", action: "Investment deposited", amount: "₹50,000", time: "15 min ago" },
-  { user: "Amit Kumar", action: "EMI payment received", amount: "₹2,666", time: "1 hr ago" },
-  { user: "Sneha Gupta", action: "New investor signup", amount: "₹1,00,000", time: "2 hrs ago" },
-  { user: "Vikram Singh", action: "EMI completed", amount: "₹18,999", time: "3 hrs ago" },
+  { user: "Rahul Sharma", action: "New EMI started", amount: "PKR 15,999", time: "2 min ago" },
+  { user: "Priya Patel", action: "Investment deposited", amount: "PKR 50,000", time: "15 min ago" },
+  { user: "Amit Kumar", action: "EMI payment received", amount: "PKR 2,666", time: "1 hr ago" },
+  { user: "Sneha Gupta", action: "New investor signup", amount: "PKR 1,00,000", time: "2 hrs ago" },
+  { user: "Vikram Singh", action: "EMI completed", amount: "PKR 18,999", time: "3 hrs ago" },
 ];
 
 const Overview = () => {

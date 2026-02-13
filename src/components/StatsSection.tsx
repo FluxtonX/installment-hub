@@ -3,7 +3,7 @@ import { Smartphone, Users, TrendingUp, MapPin } from "lucide-react";
 const stats = [
   { icon: Users, value: "50,000+", label: "Active Users" },
   { icon: Smartphone, value: "1,00,000+", label: "Phones Financed" },
-  { icon: TrendingUp, value: "₹200 Cr+", label: "Total Investments" },
+  { icon: TrendingUp, value: "PKR 200 Cr+", label: "Total Investments" },
   { icon: MapPin, value: "500+", label: "Cities Covered" },
 ];
 
