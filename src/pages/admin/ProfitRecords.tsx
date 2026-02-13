@@ -1,14 +1,14 @@
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
-import { TrendingUp, IndianRupee, ArrowUpRight } from "lucide-react";
+import { TrendingUp, ArrowUpRight } from "lucide-react";
 
 const monthlyProfits = [
-  { month: "Feb 2026", revenue: "₹42,50,000", expenses: "₹28,30,000", profit: "₹14,20,000", margin: "33.4%" },
-  { month: "Jan 2026", revenue: "₹38,75,000", expenses: "₹25,90,000", profit: "₹12,85,000", margin: "33.2%" },
-  { month: "Dec 2025", revenue: "₹35,20,000", expenses: "₹24,10,000", profit: "₹11,10,000", margin: "31.5%" },
-  { month: "Nov 2025", revenue: "₹32,80,000", expenses: "₹22,50,000", profit: "₹10,30,000", margin: "31.4%" },
-  { month: "Oct 2025", revenue: "₹30,15,000", expenses: "₹21,00,000", profit: "₹9,15,000", margin: "30.3%" },
-  { month: "Sep 2025", revenue: "₹28,40,000", expenses: "₹19,80,000", profit: "₹8,60,000", margin: "30.3%" },
+  { month: "Feb 2026", revenue: "PKR 42,50,000", expenses: "PKR 28,30,000", profit: "PKR 14,20,000", margin: "33.4%" },
+  { month: "Jan 2026", revenue: "PKR 38,75,000", expenses: "PKR 25,90,000", profit: "PKR 12,85,000", margin: "33.2%" },
+  { month: "Dec 2025", revenue: "PKR 35,20,000", expenses: "PKR 24,10,000", profit: "PKR 11,10,000", margin: "31.5%" },
+  { month: "Nov 2025", revenue: "PKR 32,80,000", expenses: "PKR 22,50,000", profit: "PKR 10,30,000", margin: "31.4%" },
+  { month: "Oct 2025", revenue: "PKR 30,15,000", expenses: "PKR 21,00,000", profit: "PKR 9,15,000", margin: "30.3%" },
+  { month: "Sep 2025", revenue: "PKR 28,40,000", expenses: "PKR 19,80,000", profit: "PKR 8,60,000", margin: "30.3%" },
 ];
 
 const ProfitRecords = () => {
@@ -22,15 +22,14 @@ const ProfitRecords = () => {
       <div className="grid grid-cols-1 sm:grid-cols-4 gap-4">
         <Card className="card-shadow">
           <CardContent className="p-4 text-center">
-            <IndianRupee className="h-5 w-5 text-primary mx-auto mb-1" />
-            <p className="text-2xl font-bold text-foreground">₹42.5L</p>
+            <p className="text-2xl font-bold text-foreground">PKR 42.5L</p>
             <p className="text-xs text-muted-foreground">This Month Revenue</p>
           </CardContent>
         </Card>
         <Card className="card-shadow">
           <CardContent className="p-4 text-center">
             <TrendingUp className="h-5 w-5 text-emerald-500 mx-auto mb-1" />
-            <p className="text-2xl font-bold text-emerald-500">₹14.2L</p>
+            <p className="text-2xl font-bold text-emerald-500">PKR 14.2L</p>
             <p className="text-xs text-muted-foreground">Net Profit</p>
           </CardContent>
         </Card>

@@ -39,7 +39,7 @@ const HeroSection = () => {
               </div>
               <div className="h-8 w-px bg-border" />
               <div className="text-center">
-                <p className="text-2xl font-bold text-foreground">₹200Cr+</p>
+                <p className="text-2xl font-bold text-foreground">PKR 200Cr+</p>
                 <p className="text-xs text-muted-foreground">Phones Financed</p>
               </div>
               <div className="h-8 w-px bg-border" />

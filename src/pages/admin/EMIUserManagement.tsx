@@ -1,9 +1,12 @@
 import { useState } from "react";
-import { Search, Filter, MoreHorizontal, Eye, Ban, CheckCircle } from "lucide-react";
+import { Search, Filter, MoreHorizontal, Eye, Ban, CheckCircle, Mail, Phone as PhoneIcon, Calendar, Smartphone } from "lucide-react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
+import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { Separator } from "@/components/ui/separator";
+import { Progress } from "@/components/ui/progress";
 import {
   Table, TableBody, TableCell, TableHead, TableHeader, TableRow,
 } from "@/components/ui/table";
@@ -12,15 +15,16 @@ import {
 } from "@/components/ui/dropdown-menu";
 
 const emiUsers = [
-  { id: 1, name: "Rahul Sharma", email: "rahul@email.com", phone: "iPhone 15", total: "₹79,999", paid: "₹53,333", remaining: "₹26,666", emis: "8/12", status: "active" },
-  { id: 2, name: "Amit Kumar", email: "amit@email.com", phone: "Samsung S24", total: "₹69,999", paid: "₹23,333", remaining: "₹46,666", emis: "4/12", status: "active" },
-  { id: 3, name: "Pooja Verma", email: "pooja@email.com", phone: "OnePlus 12", total: "₹49,999", paid: "₹49,999", remaining: "₹0", emis: "12/12", status: "completed" },
-  { id: 4, name: "Suresh Yadav", email: "suresh@email.com", phone: "iPhone 14", total: "₹59,999", paid: "₹15,000", remaining: "₹44,999", emis: "3/12", status: "overdue" },
-  { id: 5, name: "Meena Das", email: "meena@email.com", phone: "Pixel 8", total: "₹44,999", paid: "₹30,000", remaining: "₹14,999", emis: "8/12", status: "active" },
+  { id: 1, name: "Ahmed Ali", email: "ahmed@email.com", phoneNum: "+92 310 1234567", phone: "iPhone 15", total: "PKR 79,999", paid: "PKR 53,333", remaining: "PKR 26,666", emis: "8/12", emisDone: 8, emisTotal: 12, monthlyEmi: "PKR 6,666", startDate: "Jun 2025", status: "active" },
+  { id: 2, name: "Hassan Raza", email: "hassan@email.com", phoneNum: "+92 311 2345678", phone: "Samsung S24", total: "PKR 69,999", paid: "PKR 23,333", remaining: "PKR 46,666", emis: "4/12", emisDone: 4, emisTotal: 12, monthlyEmi: "PKR 5,833", startDate: "Oct 2025", status: "active" },
+  { id: 3, name: "Zara Sheikh", email: "zara@email.com", phoneNum: "+92 312 3456789", phone: "OnePlus 12", total: "PKR 49,999", paid: "PKR 49,999", remaining: "PKR 0", emis: "12/12", emisDone: 12, emisTotal: 12, monthlyEmi: "PKR 4,166", startDate: "Feb 2025", status: "completed" },
+  { id: 4, name: "Imran Nawaz", email: "imran@email.com", phoneNum: "+92 313 4567890", phone: "iPhone 14", total: "PKR 59,999", paid: "PKR 15,000", remaining: "PKR 44,999", emis: "3/12", emisDone: 3, emisTotal: 12, monthlyEmi: "PKR 5,000", startDate: "Nov 2025", status: "overdue" },
+  { id: 5, name: "Nadia Hussain", email: "nadia@email.com", phoneNum: "+92 314 5678901", phone: "Pixel 8", total: "PKR 44,999", paid: "PKR 30,000", remaining: "PKR 14,999", emis: "8/12", emisDone: 8, emisTotal: 12, monthlyEmi: "PKR 3,749", startDate: "Jun 2025", status: "active" },
 ];
 
 const EMIUserManagement = () => {
   const [search, setSearch] = useState("");
+  const [selectedUser, setSelectedUser] = useState<typeof emiUsers[0] | null>(null);
 
   const filtered = emiUsers.filter(
     (u) => u.name.toLowerCase().includes(search.toLowerCase()) || u.phone.toLowerCase().includes(search.toLowerCase())
@@ -110,7 +114,7 @@ const EMIUserManagement = () => {
                         <Button variant="ghost" size="icon"><MoreHorizontal className="h-4 w-4" /></Button>
                       </DropdownMenuTrigger>
                       <DropdownMenuContent align="end">
-                        <DropdownMenuItem><Eye className="mr-2 h-4 w-4" />View Details</DropdownMenuItem>
+                        <DropdownMenuItem onClick={() => setSelectedUser(u)}><Eye className="mr-2 h-4 w-4" />View Details</DropdownMenuItem>
                         <DropdownMenuItem><CheckCircle className="mr-2 h-4 w-4" />Mark Paid</DropdownMenuItem>
                         <DropdownMenuItem className="text-destructive"><Ban className="mr-2 h-4 w-4" />Suspend</DropdownMenuItem>
                       </DropdownMenuContent>
@@ -122,6 +126,93 @@ const EMIUserManagement = () => {
           </Table>
         </CardContent>
       </Card>
+
+      {/* EMI User Detail Dialog */}
+      <Dialog open={!!selectedUser} onOpenChange={() => setSelectedUser(null)}>
+        <DialogContent className="sm:max-w-lg">
+          <DialogHeader>
+            <DialogTitle>EMI User Details</DialogTitle>
+          </DialogHeader>
+          {selectedUser && (
+            <div className="space-y-5">
+              <div className="flex items-center gap-4">
+                <div className="h-14 w-14 rounded-full hero-gradient flex items-center justify-center text-primary-foreground font-bold text-lg">
+                  {selectedUser.name.split(" ").map(n => n[0]).join("")}
+                </div>
+                <div>
+                  <h3 className="text-lg font-bold text-foreground">{selectedUser.name}</h3>
+                  <Badge variant={selectedUser.status === "active" ? "default" : selectedUser.status === "completed" ? "secondary" : "destructive"}>
+                    {selectedUser.status}
+                  </Badge>
+                </div>
+              </div>
+              <Separator />
+              <div className="grid grid-cols-2 gap-4">
+                <div className="flex items-center gap-2">
+                  <Mail className="h-4 w-4 text-muted-foreground" />
+                  <div>
+                    <p className="text-xs text-muted-foreground">Email</p>
+                    <p className="text-sm font-medium">{selectedUser.email}</p>
+                  </div>
+                </div>
+                <div className="flex items-center gap-2">
+                  <PhoneIcon className="h-4 w-4 text-muted-foreground" />
+                  <div>
+                    <p className="text-xs text-muted-foreground">Phone</p>
+                    <p className="text-sm font-medium">{selectedUser.phoneNum}</p>
+                  </div>
+                </div>
+                <div className="flex items-center gap-2">
+                  <Smartphone className="h-4 w-4 text-muted-foreground" />
+                  <div>
+                    <p className="text-xs text-muted-foreground">Device</p>
+                    <p className="text-sm font-medium">{selectedUser.phone}</p>
+                  </div>
+                </div>
+                <div className="flex items-center gap-2">
+                  <Calendar className="h-4 w-4 text-muted-foreground" />
+                  <div>
+                    <p className="text-xs text-muted-foreground">Start Date</p>
+                    <p className="text-sm font-medium">{selectedUser.startDate}</p>
+                  </div>
+                </div>
+              </div>
+              <Separator />
+              <div className="space-y-2">
+                <div className="flex justify-between text-sm">
+                  <span className="text-muted-foreground">EMI Progress</span>
+                  <span className="font-semibold">{selectedUser.emis} EMIs</span>
+                </div>
+                <Progress value={(selectedUser.emisDone / selectedUser.emisTotal) * 100} className="h-2.5" />
+              </div>
+              <div className="grid grid-cols-3 gap-4">
+                <Card>
+                  <CardContent className="p-3 text-center">
+                    <p className="text-lg font-bold text-foreground">{selectedUser.total}</p>
+                    <p className="text-[10px] text-muted-foreground">Total Price</p>
+                  </CardContent>
+                </Card>
+                <Card>
+                  <CardContent className="p-3 text-center">
+                    <p className="text-lg font-bold text-emerald-500">{selectedUser.paid}</p>
+                    <p className="text-[10px] text-muted-foreground">Paid</p>
+                  </CardContent>
+                </Card>
+                <Card>
+                  <CardContent className="p-3 text-center">
+                    <p className="text-lg font-bold text-amber-500">{selectedUser.remaining}</p>
+                    <p className="text-[10px] text-muted-foreground">Remaining</p>
+                  </CardContent>
+                </Card>
+              </div>
+              <div className="flex items-center justify-between text-sm">
+                <span className="text-muted-foreground">Monthly EMI</span>
+                <span className="font-semibold">{selectedUser.monthlyEmi}</span>
+              </div>
+            </div>
+          )}
+        </DialogContent>
+      </Dialog>
     </div>
   );
 };
