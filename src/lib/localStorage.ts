@@ -1,0 +1,163 @@
+// localStorage helper for the financial management system
+
+export interface Investor {
+  id: string;
+  name: string;
+  phone: string;
+  email: string;
+  amount: number;
+  date: string;
+  status: "active" | "inactive";
+  notes: string;
+}
+
+export interface EMIPurchase {
+  id: string;
+  customerName: string;
+  customerPhone: string;
+  customerEmail: string;
+  itemName: string;
+  itemCategory: string;
+  costPrice: number;
+  markupType: "percentage" | "fixed";
+  markupValue: number;
+  sellingPrice: number;
+  advancePayment: number;
+  remainingAmount: number;
+  installmentMonths: number;
+  monthlyInstallment: number;
+  paidInstallments: number;
+  date: string;
+  status: "active" | "completed" | "overdue";
+}
+
+export interface PlatformSettings {
+  defaultMarkupPercentage: number;
+  defaultMarkupFixed: number;
+  investorReturnRate: number;
+  maxInstallmentMonths: number;
+  platformName: string;
+  adminEmail: string;
+}
+
+const INVESTORS_KEY = "mobipay_investors";
+const PURCHASES_KEY = "mobipay_purchases";
+const SETTINGS_KEY = "mobipay_settings";
+
+const defaultSettings: PlatformSettings = {
+  defaultMarkupPercentage: 15,
+  defaultMarkupFixed: 5000,
+  investorReturnRate: 12.5,
+  maxInstallmentMonths: 24,
+  platformName: "MobiPay",
+  adminEmail: "admin@mobipay.com",
+};
+
+// Generic helpers
+function getItem<T>(key: string, fallback: T): T {
+  try {
+    const data = localStorage.getItem(key);
+    return data ? JSON.parse(data) : fallback;
+  } catch {
+    return fallback;
+  }
+}
+
+function setItem<T>(key: string, value: T) {
+  localStorage.setItem(key, JSON.stringify(value));
+}
+
+// Investors
+export function getInvestors(): Investor[] {
+  return getItem<Investor[]>(INVESTORS_KEY, []);
+}
+
+export function addInvestor(investor: Omit<Investor, "id">): Investor {
+  const investors = getInvestors();
+  const newInvestor: Investor = { ...investor, id: crypto.randomUUID() };
+  investors.push(newInvestor);
+  setItem(INVESTORS_KEY, investors);
+  return newInvestor;
+}
+
+export function updateInvestor(id: string, data: Partial<Investor>) {
+  const investors = getInvestors();
+  const idx = investors.findIndex((i) => i.id === id);
+  if (idx !== -1) {
+    investors[idx] = { ...investors[idx], ...data };
+    setItem(INVESTORS_KEY, investors);
+  }
+}
+
+export function deleteInvestor(id: string) {
+  setItem(INVESTORS_KEY, getInvestors().filter((i) => i.id !== id));
+}
+
+export function getTotalInvestmentPool(): number {
+  return getInvestors()
+    .filter((i) => i.status === "active")
+    .reduce((sum, i) => sum + i.amount, 0);
+}
+
+// Purchases
+export function getPurchases(): EMIPurchase[] {
+  return getItem<EMIPurchase[]>(PURCHASES_KEY, []);
+}
+
+export function addPurchase(purchase: Omit<EMIPurchase, "id">): EMIPurchase {
+  const purchases = getPurchases();
+  const newPurchase: EMIPurchase = { ...purchase, id: crypto.randomUUID() };
+  purchases.push(newPurchase);
+  setItem(PURCHASES_KEY, purchases);
+  return newPurchase;
+}
+
+export function updatePurchase(id: string, data: Partial<EMIPurchase>) {
+  const purchases = getPurchases();
+  const idx = purchases.findIndex((p) => p.id === id);
+  if (idx !== -1) {
+    purchases[idx] = { ...purchases[idx], ...data };
+    setItem(PURCHASES_KEY, purchases);
+  }
+}
+
+export function deletePurchase(id: string) {
+  setItem(PURCHASES_KEY, getPurchases().filter((p) => p.id !== id));
+}
+
+// Settings
+export function getSettings(): PlatformSettings {
+  return getItem<PlatformSettings>(SETTINGS_KEY, defaultSettings);
+}
+
+export function saveSettings(settings: PlatformSettings) {
+  setItem(SETTINGS_KEY, settings);
+}
+
+// Calculations
+export function calculateSellingPrice(costPrice: number, markupType: "percentage" | "fixed", markupValue: number): number {
+  if (markupType === "percentage") {
+    return Math.round(costPrice * (1 + markupValue / 100));
+  }
+  return costPrice + markupValue;
+}
+
+export function calculateMonthlyInstallment(remainingAmount: number, months: number): number {
+  return months > 0 ? Math.round(remainingAmount / months) : 0;
+}
+
+export function formatPKR(amount: number): string {
+  return `PKR ${amount.toLocaleString("en-PK")}`;
+}
+
+// Available pool = total investments - total cost prices of active purchases
+export function getAvailablePool(): number {
+  const totalInvested = getTotalInvestmentPool();
+  const totalCostUsed = getPurchases()
+    .filter((p) => p.status !== "completed")
+    .reduce((sum, p) => sum + p.costPrice, 0);
+  const totalAdvance = getPurchases()
+    .filter((p) => p.status !== "completed")
+    .reduce((sum, p) => sum + p.advancePayment, 0);
+  return totalInvested - totalCostUsed + totalAdvance;
+}
