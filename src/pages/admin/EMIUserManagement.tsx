@@ -16,6 +16,7 @@ import {
   type EMIPurchase,
   getPurchases, addPurchase, deletePurchase, updatePurchase,
   getSettings, getAvailablePool, calculateSellingPrice, calculateMonthlyInstallment, formatPKR,
+  getInvestorProfitForPurchase,
 } from "@/lib/localStorage";
 
 const EMIUserManagement = () => {
@@ -35,6 +36,7 @@ const EMIUserManagement = () => {
   const [markupValue, setMarkupValue] = useState("");
   const [advancePayment, setAdvancePayment] = useState("");
   const [installmentMonths, setInstallmentMonths] = useState("");
+  const [investorProfitPercent, setInvestorProfitPercent] = useState("");
 
   const reload = () => setPurchases(getPurchases());
   useEffect(() => { reload(); }, []);
@@ -47,6 +49,10 @@ const EMIUserManagement = () => {
   const markup = Number(markupValue) || (markupType === "percentage" ? settings.defaultMarkupPercentage : settings.defaultMarkupFixed);
   const sellingPrice = calculateSellingPrice(cost, markupType, markup);
   const advance = Number(advancePayment) || 0;
+  const profitPercent = Number(investorProfitPercent) || settings.defaultInvestorProfitPercent;
+  const profit = sellingPrice - cost;
+  const investorShare = Math.round(profit * profitPercent / 100);
+  const platformShare = profit - investorShare;
   const remaining = sellingPrice - advance;
   const months = Number(installmentMonths) || 1;
   const monthlyEMI = calculateMonthlyInstallment(remaining, months);
@@ -59,6 +65,7 @@ const EMIUserManagement = () => {
     setCustomerName(""); setCustomerPhone(""); setCustomerEmail("");
     setItemName(""); setItemCategory("mobile"); setCostPrice("");
     setMarkupType("percentage"); setMarkupValue(""); setAdvancePayment(""); setInstallmentMonths("");
+    setInvestorProfitPercent("");
   };
 
   const handleAdd = () => {
@@ -81,6 +88,7 @@ const EMIUserManagement = () => {
       installmentMonths: months,
       monthlyInstallment: monthlyEMI,
       paidInstallments: 0,
+      investorProfitPercent: profitPercent,
       date: new Date().toISOString().split("T")[0],
       status: "active",
     });
@@ -304,8 +312,26 @@ const EMIUserManagement = () => {
                 <div className="flex justify-between"><span className="text-muted-foreground">Markup ({markupType === "percentage" ? `${markup}%` : `PKR ${markup}`}):</span><span className="font-medium">{formatPKR(sellingPrice - cost)}</span></div>
                 <Separator />
                 <div className="flex justify-between font-bold"><span>Selling Price:</span><span className="text-primary">{formatPKR(sellingPrice)}</span></div>
+                <Separator />
+                <div className="flex justify-between"><span className="text-muted-foreground">Total Profit:</span><span className="font-medium">{formatPKR(profit)}</span></div>
+                <div className="flex justify-between"><span className="text-muted-foreground">Investor Share ({profitPercent}%):</span><span className="font-medium text-emerald-500">{formatPKR(investorShare)}</span></div>
+                <div className="flex justify-between"><span className="text-muted-foreground">Platform Share ({100 - profitPercent}%):</span><span className="font-medium text-amber-500">{formatPKR(platformShare)}</span></div>
               </div>
             )}
+
+            <Separator />
+            <p className="text-sm font-semibold text-foreground">Investor Profit Share</p>
+            <div className="space-y-2">
+              <Label>Investor Profit Percentage (%)</Label>
+              <Input
+                type="number"
+                value={investorProfitPercent}
+                onChange={(e) => setInvestorProfitPercent(e.target.value)}
+                placeholder={`Default: ${settings.defaultInvestorProfitPercent}%`}
+                min="0" max="100"
+              />
+              <p className="text-xs text-muted-foreground">Percentage of profit shared with investors (default {settings.defaultInvestorProfitPercent}%)</p>
+            </div>
 
             <Separator />
             <p className="text-sm font-semibold text-foreground">Payment Plan</p>
@@ -397,6 +423,8 @@ const EMIUserManagement = () => {
                 <div className="flex justify-between"><span className="text-muted-foreground">Markup:</span><span>{selectedUser.markupType === "percentage" ? `${selectedUser.markupValue}%` : formatPKR(selectedUser.markupValue)}</span></div>
                 <div className="flex justify-between"><span className="text-muted-foreground">Selling Price:</span><span className="font-bold">{formatPKR(selectedUser.sellingPrice)}</span></div>
                 <div className="flex justify-between"><span className="text-muted-foreground">Advance:</span><span>{formatPKR(selectedUser.advancePayment)}</span></div>
+                <div className="flex justify-between"><span className="text-muted-foreground">Total Profit:</span><span className="font-bold">{formatPKR(selectedUser.sellingPrice - selectedUser.costPrice)}</span></div>
+                <div className="flex justify-between"><span className="text-muted-foreground">Investor Share ({selectedUser.investorProfitPercent || 50}%):</span><span className="text-emerald-500 font-semibold">{formatPKR(getInvestorProfitForPurchase(selectedUser))}</span></div>
               </div>
               <div className="grid grid-cols-3 gap-4">
                 <Card>

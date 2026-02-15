@@ -27,6 +27,7 @@ export interface EMIPurchase {
   installmentMonths: number;
   monthlyInstallment: number;
   paidInstallments: number;
+  investorProfitPercent: number;
   date: string;
   status: "active" | "completed" | "overdue";
 }
@@ -35,6 +36,7 @@ export interface PlatformSettings {
   defaultMarkupPercentage: number;
   defaultMarkupFixed: number;
   investorReturnRate: number;
+  defaultInvestorProfitPercent: number;
   maxInstallmentMonths: number;
   platformName: string;
   adminEmail: string;
@@ -48,6 +50,7 @@ const defaultSettings: PlatformSettings = {
   defaultMarkupPercentage: 15,
   defaultMarkupFixed: 5000,
   investorReturnRate: 12.5,
+  defaultInvestorProfitPercent: 50,
   maxInstallmentMonths: 24,
   platformName: "MobiPay",
   adminEmail: "admin@mobipay.com",
@@ -160,4 +163,25 @@ export function getAvailablePool(): number {
     .filter((p) => p.status !== "completed")
     .reduce((sum, p) => sum + p.advancePayment, 0);
   return totalInvested - totalCostUsed + totalAdvance;
+}
+
+// Profit calculations
+export function getTotalProfit(): number {
+  return getPurchases().reduce((sum, p) => sum + (p.sellingPrice - p.costPrice), 0);
+}
+
+export function getTotalInvestorProfit(): number {
+  return getPurchases().reduce((sum, p) => {
+    const profit = p.sellingPrice - p.costPrice;
+    return sum + Math.round(profit * (p.investorProfitPercent || 50) / 100);
+  }, 0);
+}
+
+export function getTotalPlatformProfit(): number {
+  return getTotalProfit() - getTotalInvestorProfit();
+}
+
+export function getInvestorProfitForPurchase(purchase: EMIPurchase): number {
+  const profit = purchase.sellingPrice - purchase.costPrice;
+  return Math.round(profit * (purchase.investorProfitPercent || 50) / 100);
 }
