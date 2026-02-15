@@ -1,5 +1,5 @@
 import { useState, useEffect } from "react";
-import { Search, Plus, MoreHorizontal, Eye, Trash2, Mail, Phone, Calendar, TrendingUp } from "lucide-react";
+import { Search, Plus, MoreHorizontal, Eye, Trash2, Mail, Phone, Calendar, TrendingUp, DollarSign, Briefcase } from "lucide-react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
@@ -16,6 +16,7 @@ import {
   type Investor,
   getInvestors, addInvestor, deleteInvestor, updateInvestor,
   getTotalInvestmentPool, getAvailablePool, formatPKR,
+  getInvestorEarnedProfit, getInvestorCapitalDeployed, getPurchasesForInvestor,
 } from "@/lib/localStorage";
 
 const InvestorManagement = () => {
@@ -229,7 +230,11 @@ const InvestorManagement = () => {
           <DialogHeader>
             <DialogTitle>Investor Details</DialogTitle>
           </DialogHeader>
-          {selectedInvestor && (
+          {selectedInvestor && (() => {
+            const earnedProfit = getInvestorEarnedProfit(selectedInvestor.id);
+            const capitalDeployed = getInvestorCapitalDeployed(selectedInvestor.id);
+            const linkedPurchases = getPurchasesForInvestor(selectedInvestor.id);
+            return (
             <div className="space-y-5">
               <div className="flex items-center gap-4">
                 <div className="h-14 w-14 rounded-full hero-gradient flex items-center justify-center text-primary-foreground font-bold text-lg">
@@ -271,6 +276,52 @@ const InvestorManagement = () => {
                   </div>
                 </div>
               </div>
+              <Separator />
+              <div className="grid grid-cols-3 gap-3">
+                <Card>
+                  <CardContent className="p-3 text-center">
+                    <DollarSign className="h-4 w-4 mx-auto mb-1 text-emerald-500" />
+                    <p className="text-lg font-bold text-emerald-500">{formatPKR(earnedProfit)}</p>
+                    <p className="text-[10px] text-muted-foreground">Profit Earned</p>
+                  </CardContent>
+                </Card>
+                <Card>
+                  <CardContent className="p-3 text-center">
+                    <Briefcase className="h-4 w-4 mx-auto mb-1 text-primary" />
+                    <p className="text-lg font-bold text-primary">{formatPKR(capitalDeployed)}</p>
+                    <p className="text-[10px] text-muted-foreground">Capital Deployed</p>
+                  </CardContent>
+                </Card>
+                <Card>
+                  <CardContent className="p-3 text-center">
+                    <TrendingUp className="h-4 w-4 mx-auto mb-1 text-amber-500" />
+                    <p className="text-lg font-bold text-foreground">{linkedPurchases.length}</p>
+                    <p className="text-[10px] text-muted-foreground">Linked Purchases</p>
+                  </CardContent>
+                </Card>
+              </div>
+              {linkedPurchases.length > 0 && (
+                <>
+                  <Separator />
+                  <div>
+                    <p className="text-xs text-muted-foreground mb-2 font-semibold">Linked Purchases</p>
+                    <div className="space-y-2 max-h-40 overflow-y-auto">
+                      {linkedPurchases.map(p => (
+                        <div key={p.id} className="flex justify-between items-center text-sm border-b border-border pb-2 last:border-0">
+                          <div>
+                            <p className="font-medium">{p.customerName}</p>
+                            <p className="text-xs text-muted-foreground">{p.itemName} • {p.date}</p>
+                          </div>
+                          <div className="text-right">
+                            <p className="font-semibold">{formatPKR(p.sellingPrice)}</p>
+                            <Badge variant={p.status === "active" ? "default" : "secondary"} className="text-[10px]">{p.status}</Badge>
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                </>
+              )}
               {selectedInvestor.notes && (
                 <>
                   <Separator />
@@ -281,7 +332,8 @@ const InvestorManagement = () => {
                 </>
               )}
             </div>
-          )}
+            );
+          })()}
         </DialogContent>
       </Dialog>
     </div>
