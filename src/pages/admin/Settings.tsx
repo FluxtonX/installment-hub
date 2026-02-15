@@ -82,6 +82,11 @@ const Settings = () => {
               <Input type="number" value={settings.investorReturnRate} onChange={(e) => update("investorReturnRate", Number(e.target.value))} />
               <p className="text-xs text-muted-foreground">Percentage of profit shared with investors on each sale</p>
             </div>
+            <div className="space-y-2">
+              <Label>Default Investor Profit Share (%)</Label>
+              <Input type="number" value={settings.defaultInvestorProfitPercent} onChange={(e) => update("defaultInvestorProfitPercent", Number(e.target.value))} min="0" max="100" />
+              <p className="text-xs text-muted-foreground">Default % of sale profit given to investors (can be changed per purchase)</p>
+            </div>
           </CardContent>
         </Card>
 
