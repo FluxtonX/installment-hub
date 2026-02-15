@@ -28,6 +28,7 @@ export interface EMIPurchase {
   monthlyInstallment: number;
   paidInstallments: number;
   investorProfitPercent: number;
+  investorId: string; // "auto" = proportional, or specific investor id
   date: string;
   status: "active" | "completed" | "overdue";
 }
@@ -184,4 +185,67 @@ export function getTotalPlatformProfit(): number {
 export function getInvestorProfitForPurchase(purchase: EMIPurchase): number {
   const profit = purchase.sellingPrice - purchase.costPrice;
   return Math.round(profit * (purchase.investorProfitPercent || 50) / 100);
+}
+
+// Get purchases linked to a specific investor (directly or via auto-assign)
+export function getPurchasesForInvestor(investorId: string): EMIPurchase[] {
+  const purchases = getPurchases();
+  const investors = getInvestors();
+  const activeInvestors = investors.filter(i => i.status === "active");
+  
+  return purchases.filter(p => {
+    if (p.investorId === investorId) return true;
+    if (p.investorId === "auto" || !p.investorId) {
+      // Auto-assigned: investor participates if they were active
+      return activeInvestors.some(i => i.id === investorId);
+    }
+    return false;
+  });
+}
+
+// Get profit earned by a specific investor across all purchases
+export function getInvestorEarnedProfit(investorId: string): number {
+  const purchases = getPurchases();
+  const investors = getInvestors();
+  const activeInvestors = investors.filter(i => i.status === "active");
+  const totalActiveInvestment = activeInvestors.reduce((s, i) => s + i.amount, 0);
+  const investor = investors.find(i => i.id === investorId);
+  if (!investor) return 0;
+
+  return purchases.reduce((sum, p) => {
+    const investorProfit = getInvestorProfitForPurchase(p);
+    if (p.investorId === investorId) {
+      // Directly assigned: full investor share
+      return sum + investorProfit;
+    }
+    if (p.investorId === "auto" || !p.investorId) {
+      // Proportional share based on investment amount
+      if (totalActiveInvestment === 0) return sum;
+      const share = investor.amount / totalActiveInvestment;
+      return sum + Math.round(investorProfit * share);
+    }
+    return sum;
+  }, 0);
+}
+
+// Get capital deployed for a specific investor
+export function getInvestorCapitalDeployed(investorId: string): number {
+  const purchases = getPurchases().filter(p => p.status !== "completed");
+  const investors = getInvestors();
+  const activeInvestors = investors.filter(i => i.status === "active");
+  const totalActiveInvestment = activeInvestors.reduce((s, i) => s + i.amount, 0);
+  const investor = investors.find(i => i.id === investorId);
+  if (!investor) return 0;
+
+  return purchases.reduce((sum, p) => {
+    if (p.investorId === investorId) {
+      return sum + p.costPrice;
+    }
+    if (p.investorId === "auto" || !p.investorId) {
+      if (totalActiveInvestment === 0) return sum;
+      const share = investor.amount / totalActiveInvestment;
+      return sum + Math.round(p.costPrice * share);
+    }
+    return sum;
+  }, 0);
 }

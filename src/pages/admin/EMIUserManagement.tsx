@@ -13,10 +13,10 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { toast } from "sonner";
 import {
-  type EMIPurchase,
+  type EMIPurchase, type Investor,
   getPurchases, addPurchase, deletePurchase, updatePurchase,
   getSettings, getAvailablePool, calculateSellingPrice, calculateMonthlyInstallment, formatPKR,
-  getInvestorProfitForPurchase,
+  getInvestorProfitForPurchase, getInvestors,
 } from "@/lib/localStorage";
 
 const EMIUserManagement = () => {
@@ -37,12 +37,14 @@ const EMIUserManagement = () => {
   const [advancePayment, setAdvancePayment] = useState("");
   const [installmentMonths, setInstallmentMonths] = useState("");
   const [investorProfitPercent, setInvestorProfitPercent] = useState("");
+  const [selectedInvestorId, setSelectedInvestorId] = useState("auto");
 
   const reload = () => setPurchases(getPurchases());
   useEffect(() => { reload(); }, []);
 
   const settings = getSettings();
   const availablePool = getAvailablePool();
+  const allInvestors = getInvestors().filter(i => i.status === "active");
 
   // Auto-calculations
   const cost = Number(costPrice) || 0;
@@ -65,7 +67,7 @@ const EMIUserManagement = () => {
     setCustomerName(""); setCustomerPhone(""); setCustomerEmail("");
     setItemName(""); setItemCategory("mobile"); setCostPrice("");
     setMarkupType("percentage"); setMarkupValue(""); setAdvancePayment(""); setInstallmentMonths("");
-    setInvestorProfitPercent("");
+    setInvestorProfitPercent(""); setSelectedInvestorId("auto");
   };
 
   const handleAdd = () => {
@@ -89,6 +91,7 @@ const EMIUserManagement = () => {
       monthlyInstallment: monthlyEMI,
       paidInstallments: 0,
       investorProfitPercent: profitPercent,
+      investorId: selectedInvestorId,
       date: new Date().toISOString().split("T")[0],
       status: "active",
     });
@@ -320,7 +323,20 @@ const EMIUserManagement = () => {
             )}
 
             <Separator />
-            <p className="text-sm font-semibold text-foreground">Investor Profit Share</p>
+            <p className="text-sm font-semibold text-foreground">Investor Assignment & Profit Share</p>
+            <div className="space-y-2">
+              <Label>Assign Investor</Label>
+              <Select value={selectedInvestorId} onValueChange={setSelectedInvestorId}>
+                <SelectTrigger><SelectValue /></SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="auto">Auto (Proportional to all active investors)</SelectItem>
+                  {allInvestors.map(inv => (
+                    <SelectItem key={inv.id} value={inv.id}>{inv.name} — {formatPKR(inv.amount)}</SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+              <p className="text-xs text-muted-foreground">Select a specific investor or auto-distribute proportionally</p>
+            </div>
             <div className="space-y-2">
               <Label>Investor Profit Percentage (%)</Label>
               <Input
@@ -425,6 +441,7 @@ const EMIUserManagement = () => {
                 <div className="flex justify-between"><span className="text-muted-foreground">Advance:</span><span>{formatPKR(selectedUser.advancePayment)}</span></div>
                 <div className="flex justify-between"><span className="text-muted-foreground">Total Profit:</span><span className="font-bold">{formatPKR(selectedUser.sellingPrice - selectedUser.costPrice)}</span></div>
                 <div className="flex justify-between"><span className="text-muted-foreground">Investor Share ({selectedUser.investorProfitPercent || 50}%):</span><span className="text-emerald-500 font-semibold">{formatPKR(getInvestorProfitForPurchase(selectedUser))}</span></div>
+                <div className="flex justify-between"><span className="text-muted-foreground">Assigned Investor:</span><span className="font-medium">{selectedUser.investorId === "auto" || !selectedUser.investorId ? "Auto (All Investors)" : allInvestors.find(i => i.id === selectedUser.investorId)?.name || getInvestors().find(i => i.id === selectedUser.investorId)?.name || "Unknown"}</span></div>
               </div>
               <div className="grid grid-cols-3 gap-4">
                 <Card>
