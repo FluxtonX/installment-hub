@@ -188,6 +188,22 @@ export const withdrawProfit = (
     withdrawType,
   });
 };
+
+
+// Add these interfaces at the top
+export interface MonthlyProfit {
+  month: string; // Format: "2026-02"
+  totalProfit: number;
+  investorProfit: number;
+  platformProfit: number;
+  purchaseCount: number;
+}
+
+export interface InvestorMonthlyProfit {
+  month: string;
+  profit: number;
+  purchaseCount: number;
+}
 // Generic helpers
 function getItem<T>(key: string, fallback: T): T {
   try {
@@ -380,3 +396,117 @@ export function getInvestorCapitalDeployed(investorId: string): number {
     return sum;
   }, 0);
 }
+
+
+// Get all purchases for a specific month
+export function getPurchasesByMonth(month: string): EMIPurchase[] {
+  return getPurchases().filter(p => p.date.startsWith(month));
+}
+
+// Get monthly profit breakdown for last N months
+export function getMonthlyProfits(months: number = 6): MonthlyProfit[] {
+  const purchases = getPurchases();
+  const monthMap = new Map<string, MonthlyProfit>();
+
+  // Get all unique months from purchases
+  purchases.forEach(p => {
+    const month = p.date.substring(0, 7); // "2026-02"
+    
+    if (!monthMap.has(month)) {
+      monthMap.set(month, {
+        month,
+        totalProfit: 0,
+        investorProfit: 0,
+        platformProfit: 0,
+        purchaseCount: 0,
+      });
+    }
+
+    const data = monthMap.get(month)!;
+    const profit = p.sellingPrice - p.costPrice;
+    const investorShare = Math.round(profit * (p.investorProfitPercent || 50) / 100);
+    const platformShare = profit - investorShare;
+
+    data.totalProfit += profit;
+    data.investorProfit += investorShare;
+    data.platformProfit += platformShare;
+    data.purchaseCount += 1;
+  });
+
+  // Convert to array and sort by month (newest first)
+  return Array.from(monthMap.values())
+    .sort((a, b) => b.month.localeCompare(a.month))
+    .slice(0, months);
+}
+
+// Get monthly profit for a specific investor
+export function getInvestorMonthlyProfits(investorId: string, months: number = 6): InvestorMonthlyProfit[] {
+  const purchases = getPurchases();
+  const investors = getInvestors();
+  const activeInvestors = investors.filter(i => i.status === "active");
+  const totalActiveInvestment = activeInvestors.reduce((s, i) => s + i.amount, 0);
+  const investor = investors.find(i => i.id === investorId);
+  
+  if (!investor) return [];
+
+  const monthMap = new Map<string, InvestorMonthlyProfit>();
+
+  purchases.forEach(p => {
+    const month = p.date.substring(0, 7);
+    const investorProfit = getInvestorProfitForPurchase(p);
+    
+    let investorShare = 0;
+    if (p.investorId === investorId) {
+      investorShare = investorProfit;
+    } else if (p.investorId === "auto" || !p.investorId) {
+      if (totalActiveInvestment > 0) {
+        const share = investor.amount / totalActiveInvestment;
+        investorShare = Math.round(investorProfit * share);
+      }
+    }
+
+    if (investorShare > 0) {
+      if (!monthMap.has(month)) {
+        monthMap.set(month, {
+          month,
+          profit: 0,
+          purchaseCount: 0,
+        });
+      }
+
+      const data = monthMap.get(month)!;
+      data.profit += investorShare;
+      data.purchaseCount += 1;
+    }
+  });
+
+  return Array.from(monthMap.values())
+    .sort((a, b) => b.month.localeCompare(a.month))
+    .slice(0, months);
+}
+
+// Get profit for current month
+export function getCurrentMonthProfit(): MonthlyProfit {
+  const currentMonth = new Date().toISOString().substring(0, 7);
+  const monthlyProfits = getMonthlyProfits(1);
+  
+  if (monthlyProfits.length > 0 && monthlyProfits[0].month === currentMonth) {
+    return monthlyProfits[0];
+  }
+
+  return {
+    month: currentMonth,
+    totalProfit: 0,
+    investorProfit: 0,
+    platformProfit: 0,
+    purchaseCount: 0,
+  };
+}
+
+// Format month for display
+export function formatMonth(month: string): string {
+  const [year, monthNum] = month.split('-');
+  const date = new Date(parseInt(year), parseInt(monthNum) - 1);
+  return date.toLocaleDateString('en-US', { month: 'short', year: 'numeric' });
+}
+

@@ -22,7 +22,8 @@ import {
   getInvestors, addInvestor, deleteInvestor, updateInvestor,
   getTotalInvestmentPool, getAvailablePool, formatPKR,
   getInvestorEarnedProfit, getInvestorCapitalDeployed, getPurchasesForInvestor,
-  getTransactionsForInvestor, reinvestProfit, increaseInvestment, decreaseInvestment, withdrawProfit, hasFullWithdrawalInMonth, getMonthlyWithdrawals  
+  getTransactionsForInvestor, reinvestProfit, increaseInvestment, decreaseInvestment, withdrawProfit, hasFullWithdrawalInMonth, getMonthlyWithdrawals ,
+  getInvestorMonthlyProfits, formatMonth, // ADD THESE 
 } from "@/lib/localStorage";
 
 
@@ -956,6 +957,33 @@ const printReceipt = (transaction: any, investorName: string) => {
                 }
                 return null;
               })()}
+{/* ADD MONTHLY PROFIT SECTION */}
+{(() => {
+  const monthlyProfits = getInvestorMonthlyProfits(selectedInvestor.id, 6);
+  if (monthlyProfits.length > 0) {
+    return (
+      <>
+        <Separator />
+        <div>
+          <p className="text-xs text-muted-foreground mb-2 font-semibold">Monthly Profit Breakdown</p>
+          <div className="space-y-2 max-h-60 overflow-y-auto">
+            {monthlyProfits.map(mp => (
+              <div key={mp.month} className="flex justify-between items-center text-sm border-b border-border pb-2 last:border-0">
+                <div>
+                  <p className="font-medium">{formatMonth(mp.month)}</p>
+                  <p className="text-xs text-muted-foreground">{mp.purchaseCount} purchases</p>
+                </div>
+                <p className="font-semibold text-emerald-500">{formatPKR(mp.profit)}</p>
+              </div>
+            ))}
+          </div>
+        </div>
+      </>
+    );
+  }
+  return null;
+})()}
+
               {linkedPurchases.length > 0 && (
                 <>
                   <Separator />

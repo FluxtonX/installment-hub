@@ -1,8 +1,10 @@
-import { Users, CreditCard, TrendingUp, IndianRupee, ArrowUpRight, ArrowDownRight, Wallet, PieChart } from "lucide-react";
+import { Users, CreditCard, TrendingUp, IndianRupee, ArrowUpRight, ArrowDownRight, Wallet, PieChart, Calendar } from "lucide-react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Badge } from "@/components/ui/badge";
 import {
   getInvestors, getPurchases, getTotalInvestmentPool, getAvailablePool,
   getTotalProfit, getTotalInvestorProfit, getTotalPlatformProfit, formatPKR,
+  getMonthlyProfits, getCurrentMonthProfit, formatMonth,
 } from "@/lib/localStorage";
 
 const Overview = () => {
@@ -18,11 +20,15 @@ const Overview = () => {
   const activeInvestors = investors.filter(i => i.status === "active");
   const totalRevenue = purchases.reduce((sum, p) => sum + p.advancePayment + p.monthlyInstallment * p.paidInstallments, 0);
 
+  // Monthly profits
+  const monthlyProfits = getMonthlyProfits(6); // Last 6 months
+  const currentMonthProfit = getCurrentMonthProfit();
+
   const stats = [
     { title: "Total Investors", value: String(investors.length), sub: `${activeInvestors.length} active`, icon: Users, color: "text-primary" },
     { title: "Total Invested", value: formatPKR(totalPool), sub: `Available: ${formatPKR(availablePool)}`, icon: Wallet, color: "text-emerald-500" },
     { title: "EMI Purchases", value: String(purchases.length), sub: `${activePurchases.length} active, ${completedPurchases.length} completed`, icon: CreditCard, color: "text-amber-500" },
-    { title: "Revenue Collected", value: formatPKR(totalRevenue), sub: "From advances + installments", icon: IndianRupee, color: "text-rose-500" },
+    { title: "This Month's Profit", value: formatPKR(currentMonthProfit.totalProfit), sub: `${currentMonthProfit.purchaseCount} purchases`, icon: Calendar, color: "text-rose-500" },
   ];
 
   const profitStats = [
@@ -74,6 +80,40 @@ const Overview = () => {
           </Card>
         ))}
       </div>
+
+      {/* ADD MONTHLY PROFIT BREAKDOWN */}
+      <Card className="card-shadow">
+        <CardHeader>
+          <CardTitle className="text-lg">Monthly Profit Breakdown (Last 6 Months)</CardTitle>
+        </CardHeader>
+        <CardContent>
+          {monthlyProfits.length === 0 ? (
+            <p className="text-sm text-muted-foreground text-center py-8">No profit data yet</p>
+          ) : (
+            <div className="space-y-3">
+              {monthlyProfits.map((mp) => (
+                <div key={mp.month} className="flex items-center justify-between p-3 bg-muted/30 rounded-lg">
+                  <div>
+                    <p className="text-sm font-semibold text-foreground">{formatMonth(mp.month)}</p>
+                    <p className="text-xs text-muted-foreground">{mp.purchaseCount} purchases</p>
+                  </div>
+                  <div className="text-right space-y-1">
+                    <p className="text-sm font-bold text-foreground">{formatPKR(mp.totalProfit)}</p>
+                    <div className="flex gap-2">
+                      <Badge variant="outline" className="text-[10px] px-1.5 py-0">
+                        <span className="text-emerald-500">Investor: {formatPKR(mp.investorProfit)}</span>
+                      </Badge>
+                      <Badge variant="outline" className="text-[10px] px-1.5 py-0">
+                        <span className="text-amber-500">Platform: {formatPKR(mp.platformProfit)}</span>
+                      </Badge>
+                    </div>
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+        </CardContent>
+      </Card>
 
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
         <Card className="card-shadow">

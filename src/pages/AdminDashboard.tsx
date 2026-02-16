@@ -7,6 +7,8 @@ import EMIUserManagement from "./admin/EMIUserManagement";
 import History from "./admin/History";
 import ProfitRecords from "./admin/ProfitRecords";
 import Settings from "./admin/Settings";
+import EmiUserRequest from "./admin/EmiUserRequest";
+import InvestorRequests from "./admin/InvestorRequest";
 
 const AdminDashboard = () => {
   return (
@@ -25,6 +27,8 @@ const AdminDashboard = () => {
               <Route path="emi-users" element={<EMIUserManagement />} />
               <Route path="history" element={<History />} />
               <Route path="profits" element={<ProfitRecords />} />
+              <Route path="emi-requests" element={<EmiUserRequest />} />
+              <Route path="investor-requests" element={<InvestorRequests />} />
               <Route path="settings" element={<Settings />} />
             </Routes>
           </div>

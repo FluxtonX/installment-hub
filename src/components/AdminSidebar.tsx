@@ -1,4 +1,8 @@
-import { LayoutDashboard, Users, CreditCard, Settings, History, TrendingUp, LogOut, Smartphone } from "lucide-react";
+import { LayoutDashboard, Users, CreditCard, Settings, History, TrendingUp, LogOut, Smartphone,
+  // ADD Emi user request and investor request icons
+  
+
+ } from "lucide-react";
 import { NavLink } from "@/components/NavLink";
 import { Link, useNavigate } from "react-router-dom";
 import {
@@ -20,6 +24,8 @@ const mainItems = [
   { title: "EMI Users", url: "/admin/emi-users", icon: CreditCard },
   { title: "History", url: "/admin/history", icon: History },
   { title: "Profit Records", url: "/admin/profits", icon: TrendingUp },
+  { title: "Emi Requests", url: "/admin/emi-requests", icon: CreditCard },
+  { title: "Investor Requests", url: "/admin/investor-requests", icon: Users },
 ];
 
 const systemItems = [
