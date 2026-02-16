@@ -38,9 +38,25 @@ const EMIUserManagement = () => {
   const [installmentMonths, setInstallmentMonths] = useState("");
   const [investorProfitPercent, setInvestorProfitPercent] = useState("");
   const [selectedInvestorId, setSelectedInvestorId] = useState("auto");
+  const [receipt, setReceipt] = useState<string>(""); 
 
   const reload = () => setPurchases(getPurchases());
   useEffect(() => { reload(); }, []);
+
+  const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+  const file = e.target.files?.[0];
+  if (file) {
+    if (file.size > 5 * 1024 * 1024) {
+      toast.error("File size should be less than 5MB");
+      return;
+    }
+    const reader = new FileReader();
+    reader.onloadend = () => {
+      setReceipt(reader.result as string);
+    };
+    reader.readAsDataURL(file);
+  }
+};
 
   const settings = getSettings();
   const availablePool = getAvailablePool();
@@ -63,12 +79,13 @@ const EMIUserManagement = () => {
     (p) => p.customerName.toLowerCase().includes(search.toLowerCase()) || p.itemName.toLowerCase().includes(search.toLowerCase())
   );
 
-  const resetForm = () => {
-    setCustomerName(""); setCustomerPhone(""); setCustomerEmail("");
-    setItemName(""); setItemCategory("mobile"); setCostPrice("");
-    setMarkupType("percentage"); setMarkupValue(""); setAdvancePayment(""); setInstallmentMonths("");
-    setInvestorProfitPercent(""); setSelectedInvestorId("auto");
-  };
+const resetForm = () => {
+  setCustomerName(""); setCustomerPhone(""); setCustomerEmail("");
+  setItemName(""); setItemCategory("mobile"); setCostPrice("");
+  setMarkupType("percentage"); setMarkupValue(""); setAdvancePayment(""); setInstallmentMonths("");
+  setInvestorProfitPercent(""); setSelectedInvestorId("auto");
+  setReceipt(""); // ADD THIS LINE
+};
 
   const handleAdd = () => {
     if (!customerName || !itemName || cost <= 0) {
@@ -94,6 +111,7 @@ const EMIUserManagement = () => {
       investorId: selectedInvestorId,
       date: new Date().toISOString().split("T")[0],
       status: "active",
+       receipt,
     });
     toast.success("EMI purchase added successfully!");
     resetForm();
@@ -183,6 +201,7 @@ const EMIUserManagement = () => {
                   <TableHead>Remaining</TableHead>
                   <TableHead>EMIs</TableHead>
                   <TableHead>Status</TableHead>
+                  <TableHead>Receipt</TableHead> {/* ADD THIS */}
                   <TableHead className="w-12"></TableHead>
                 </TableRow>
               </TableHeader>
@@ -212,6 +231,13 @@ const EMIUserManagement = () => {
                         {p.status}
                       </Badge>
                     </TableCell>
+                    <TableCell> {/* ADD THIS CELL */}
+  {p.receipt ? (
+    <img src={p.receipt} alt="Receipt" className="h-8 w-8 object-cover rounded border" />
+  ) : (
+    <span className="text-xs text-muted-foreground">—</span>
+  )}
+</TableCell>
                     <TableCell>
                       <DropdownMenu>
                         <DropdownMenuTrigger asChild>
@@ -234,13 +260,13 @@ const EMIUserManagement = () => {
         </CardContent>
       </Card>
 
-      {/* Add Purchase Dialog */}
+{/* Add Purchase Dialog */}
       <Dialog open={showAdd} onOpenChange={setShowAdd}>
-        <DialogContent className="sm:max-w-lg max-h-[90vh] overflow-y-auto">
+        <DialogContent className="sm:max-w-lg max-h-[90vh] flex flex-col">
           <DialogHeader>
             <DialogTitle>Add New Installment Purchase</DialogTitle>
           </DialogHeader>
-          <div className="space-y-4">
+          <div className="space-y-4 overflow-y-auto flex-1 pr-2">
             <p className="text-xs text-muted-foreground">Available Pool: <span className="font-bold text-primary">{formatPKR(availablePool)}</span></p>
             <Separator />
 
@@ -368,22 +394,38 @@ const EMIUserManagement = () => {
               </div>
             )}
 
-            <div className="flex gap-2 justify-end pt-2">
-              <Button variant="outline" onClick={() => { resetForm(); setShowAdd(false); }}>Cancel</Button>
-              <Button onClick={handleAdd}>Add Purchase</Button>
+            {/* ADD RECEIPT SECTION */}
+            <Separator />
+            <div className="space-y-2">
+              <Label>Receipt (Optional)</Label>
+              <Input 
+                type="file" 
+                accept="image/*" 
+                onChange={handleFileChange}
+                className="cursor-pointer"
+              />
+              {receipt && (
+                <div className="mt-2">
+                  <img src={receipt} alt="Receipt preview" className="h-20 w-20 object-cover rounded border" />
+                </div>
+              )}
             </div>
+          </div>
+          <div className="flex gap-2 justify-end pt-4 border-t">
+            <Button variant="outline" onClick={() => { resetForm(); setShowAdd(false); }}>Cancel</Button>
+            <Button onClick={handleAdd}>Add Purchase</Button>
           </div>
         </DialogContent>
       </Dialog>
 
-      {/* Purchase Detail Dialog */}
+{/* Purchase Detail Dialog */}
       <Dialog open={!!selectedUser} onOpenChange={() => setSelectedUser(null)}>
-        <DialogContent className="sm:max-w-lg">
+        <DialogContent className="sm:max-w-lg max-h-[90vh] flex flex-col">
           <DialogHeader>
             <DialogTitle>Purchase Details</DialogTitle>
           </DialogHeader>
           {selectedUser && (
-            <div className="space-y-5">
+            <div className="space-y-5 overflow-y-auto flex-1 pr-2">
               <div className="flex items-center gap-4">
                 <div className="h-14 w-14 rounded-full hero-gradient flex items-center justify-center text-primary-foreground font-bold text-lg">
                   {selectedUser.customerName.split(" ").map(n => n[0]).join("")}
@@ -463,6 +505,20 @@ const EMIUserManagement = () => {
                   </CardContent>
                 </Card>
               </div>
+              {/* ADD RECEIPT SECTION */}
+              {selectedUser.receipt && (
+                <>
+                  <Separator />
+                  <div>
+                    <p className="text-xs text-muted-foreground mb-2 font-semibold">Receipt</p>
+                    <img 
+                      src={selectedUser.receipt} 
+                      alt="Receipt" 
+                      className="max-w-full h-auto rounded border max-h-64 object-contain"
+                    />
+                  </div>
+                </>
+              )}
               <div className="flex items-center justify-between text-sm">
                 <span className="text-muted-foreground">Monthly Installment</span>
                 <span className="font-semibold">{formatPKR(selectedUser.monthlyInstallment)}</span>

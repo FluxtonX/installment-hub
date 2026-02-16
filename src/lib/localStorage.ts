@@ -5,10 +5,23 @@ export interface Investor {
   name: string;
   phone: string;
   email: string;
-  amount: number;
+  amount: number; // This becomes the current total investment
+  initialAmount: number; // Track initial investment
   date: string;
   status: "active" | "inactive";
   notes: string;
+    receipt?: string;
+}
+
+export interface InvestorTransaction {
+  id: string;
+  investorId: string;
+  type: "initial" | "increase" | "decrease" | "reinvest";
+  amount: number;
+  date: string;
+  notes?: string;
+  receipt?: string;
+  withdrawType?: "full" | "custom"; // For withdrawal tracking
 }
 
 export interface EMIPurchase {
@@ -31,6 +44,7 @@ export interface EMIPurchase {
   investorId: string; // "auto" = proportional, or specific investor id
   date: string;
   status: "active" | "completed" | "overdue";
+    receipt?: string;
 }
 
 export interface PlatformSettings {
@@ -56,7 +70,124 @@ const defaultSettings: PlatformSettings = {
   platformName: "MobiPay",
   adminEmail: "admin@mobipay.com",
 };
+export const getTransactions = (): InvestorTransaction[] => {
+  const data = localStorage.getItem("investor_transactions");
+  return data ? JSON.parse(data) : [];
+};
 
+export const addTransaction = (transaction: Omit<InvestorTransaction, "id">) => {
+  const transactions = getTransactions();
+  const newTransaction = { ...transaction, id: crypto.randomUUID() };
+  transactions.push(newTransaction);
+  localStorage.setItem("investor_transactions", JSON.stringify(transactions));
+  return newTransaction;
+};
+
+export const getTransactionsForInvestor = (investorId: string): InvestorTransaction[] => {
+  return getTransactions().filter(t => t.investorId === investorId);
+};
+
+// Add function to handle reinvest profit
+export const reinvestProfit = (investorId: string, amount: number, receipt?: string) => {
+  const investors = getInvestors();
+  const investor = investors.find(i => i.id === investorId);
+  if (!investor) return;
+
+  investor.amount += amount;
+  updateInvestor(investorId, { amount: investor.amount });
+  
+  addTransaction({
+    investorId,
+    type: "reinvest",
+    amount,
+    date: new Date().toISOString().split("T")[0],
+    receipt,
+  });
+};
+
+// Add function to increase investment
+export const increaseInvestment = (investorId: string, amount: number, notes?: string, receipt?: string) => {
+  const investors = getInvestors();
+  const investor = investors.find(i => i.id === investorId);
+  if (!investor) return;
+
+  investor.amount += amount;
+  updateInvestor(investorId, { amount: investor.amount });
+  
+  addTransaction({
+    investorId,
+    type: "increase",
+    amount,
+    date: new Date().toISOString().split("T")[0],
+    notes,
+    receipt,
+  });
+};
+
+// Add function to decrease investment
+export const decreaseInvestment = (investorId: string, amount: number, notes?: string, receipt?: string) => {
+  const investors = getInvestors();
+  const investor = investors.find(i => i.id === investorId);
+  if (!investor) return;
+
+  if (investor.amount < amount) {
+    throw new Error("Cannot decrease more than current investment");
+  }
+
+  investor.amount -= amount;
+  updateInvestor(investorId, { amount: investor.amount });
+  
+  addTransaction({
+    investorId,
+    type: "decrease",
+    amount,
+    date: new Date().toISOString().split("T")[0],
+    notes,
+    receipt,
+  });
+};
+
+
+export const hasFullWithdrawalInMonth = (investorId: string, month: string): boolean => {
+  const transactions = getTransactionsForInvestor(investorId);
+  const [year, monthNum] = month.split('-');
+  
+  return transactions.some(t => 
+    t.type === 'withdraw' && 
+    t.withdrawType === 'full' && 
+    t.date.startsWith(`${year}-${monthNum}`)
+  );
+};
+
+// Add function to get total withdrawals for a month
+export const getMonthlyWithdrawals = (investorId: string, month: string): number => {
+  const transactions = getTransactionsForInvestor(investorId);
+  const [year, monthNum] = month.split('-');
+  
+  return transactions
+    .filter(t => t.type === 'withdraw' && t.date.startsWith(`${year}-${monthNum}`))
+    .reduce((sum, t) => sum + t.amount, 0);
+};
+
+// Add function to withdraw profit
+export const withdrawProfit = (
+  investorId: string, 
+  amount: number, 
+  withdrawType: "full" | "custom",
+  date: string,
+  notes?: string, 
+  receipt?: string
+) => {
+  addTransaction({
+    investorId,
+    type: "withdraw",
+    amount,
+    date,
+    notes,
+    receipt,
+    withdrawType,
+  });
+};
 // Generic helpers
 function getItem<T>(key: string, fallback: T): T {
   try {

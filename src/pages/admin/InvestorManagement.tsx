@@ -1,23 +1,31 @@
 import { useState, useEffect } from "react";
-import { Search, Plus, MoreHorizontal, Eye, Trash2, Mail, Phone, Calendar, TrendingUp, DollarSign, Briefcase } from "lucide-react";
+import { Search, Plus, MoreHorizontal, Eye, Trash2, Mail, Phone, Calendar as CalendarIcon, TrendingUp, DollarSign, Briefcase , Download, ArrowUpCircle, ArrowDownCircle, RefreshCw,Wallet} from "lucide-react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+
+import { Calendar  } from "@/components/ui/calendar";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Label } from "@/components/ui/label";
-import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Separator } from "@/components/ui/separator";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue ,} from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { toast } from "sonner";
+import { format } from "date-fns";
+import { cn } from "@/lib/utils";
 import {
   type Investor,
   getInvestors, addInvestor, deleteInvestor, updateInvestor,
   getTotalInvestmentPool, getAvailablePool, formatPKR,
   getInvestorEarnedProfit, getInvestorCapitalDeployed, getPurchasesForInvestor,
+  getTransactionsForInvestor, reinvestProfit, increaseInvestment, decreaseInvestment, withdrawProfit, hasFullWithdrawalInMonth, getMonthlyWithdrawals  
 } from "@/lib/localStorage";
+
+
 
 const InvestorManagement = () => {
   const [search, setSearch] = useState("");
@@ -32,9 +40,29 @@ const InvestorManagement = () => {
   const [amount, setAmount] = useState("");
   const [notes, setNotes] = useState("");
   const [status, setStatus] = useState<"active" | "inactive">("active");
+  const [receipt, setReceipt] = useState<string>("");
+  const [showReinvest, setShowReinvest] = useState(false);
+  const [showIncrease, setShowIncrease] = useState(false);
+  const [showDecrease, setShowDecrease] = useState(false);
+  const [transactionAmount, setTransactionAmount] = useState("");
+  const [transactionNotes, setTransactionNotes] = useState("");
+  const [transactionReceipt, setTransactionReceipt] = useState("");
+  const [currentInvestor, setCurrentInvestor] = useState<Investor | null>(null);
+  const [showWithdraw, setShowWithdraw] = useState(false);
+  const [withdrawType, setWithdrawType] = useState<"full" | "custom">("full");
+  const [withdrawDate, setWithdrawDate] = useState<Date>(new Date());
 
   const reload = () => setInvestors(getInvestors());
   useEffect(() => { reload(); }, []);
+
+  // ADD THE HELPER FUNCTION RIGHT HERE
+  const getLastWithdrawal = (investorId: string) => {
+    const transactions = getTransactionsForInvestor(investorId);
+    const withdrawals = transactions.filter(t => t.type === 'withdraw').sort((a, b) => 
+      new Date(b.date).getTime() - new Date(a.date).getTime()
+    );
+    return withdrawals[0] || null;
+  };
 
   const filtered = investors.filter(
     (i) => i.name.toLowerCase().includes(search.toLowerCase()) || i.email.toLowerCase().includes(search.toLowerCase())
@@ -43,26 +71,43 @@ const InvestorManagement = () => {
   const totalPool = getTotalInvestmentPool();
   const availablePool = getAvailablePool();
 
-  const resetForm = () => {
-    setName(""); setPhone(""); setEmail(""); setAmount(""); setNotes(""); setStatus("active");
-  };
+const resetForm = () => {
+  setName(""); setPhone(""); setEmail(""); setAmount(""); setNotes(""); setStatus("active");
+  setReceipt(""); // ADD THIS LINE
+};
 
-  const handleAdd = () => {
-    if (!name || !amount || Number(amount) <= 0) {
-      toast.error("Name and valid amount are required");
+const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+  const file = e.target.files?.[0];
+  if (file) {
+    if (file.size > 5 * 1024 * 1024) { // 5MB limit
+      toast.error("File size should be less than 5MB");
       return;
     }
-    addInvestor({
-      name, phone, email,
-      amount: Number(amount),
-      date: new Date().toISOString().split("T")[0],
-      status, notes,
-    });
-    toast.success("Investor added successfully!");
-    resetForm();
-    setShowAdd(false);
-    reload();
-  };
+    const reader = new FileReader();
+    reader.onloadend = () => {
+      setReceipt(reader.result as string);
+    };
+    reader.readAsDataURL(file);
+  }
+};
+
+ const handleAdd = () => {
+  if (!name || !amount || Number(amount) <= 0) {
+    toast.error("Name and valid amount are required");
+    return;
+  }
+  addInvestor({
+    name, phone, email,
+    amount: Number(amount),
+    date: new Date().toISOString().split("T")[0],
+    status, notes,
+    receipt, // ADD THIS LINE
+  });
+  toast.success("Investor added successfully!");
+  resetForm();
+  setShowAdd(false);
+  reload();
+};
 
   const handleDelete = (id: string) => {
     deleteInvestor(id);
@@ -75,6 +120,202 @@ const InvestorManagement = () => {
     toast.success("Status updated");
     reload();
   };
+
+  const handleReinvest = () => {
+  if (!currentInvestor || !transactionAmount || Number(transactionAmount) <= 0) {
+    toast.error("Valid amount is required");
+    return;
+  }
+  
+  const earnedProfit = getInvestorEarnedProfit(currentInvestor.id);
+  if (Number(transactionAmount) > earnedProfit) {
+    toast.error("Cannot reinvest more than earned profit!");
+    return;
+  }
+  
+  reinvestProfit(currentInvestor.id, Number(transactionAmount), transactionReceipt);
+  toast.success("Profit reinvested successfully!");
+  setTransactionAmount("");
+  setTransactionNotes("");
+  setTransactionReceipt("");
+  setShowReinvest(false);
+  reload();
+};
+
+const handleWithdraw = () => {
+  if (!currentInvestor || !transactionAmount || Number(transactionAmount) <= 0) {
+    toast.error("Valid amount is required");
+    return;
+  }
+  
+  const earnedProfit = getInvestorEarnedProfit(currentInvestor.id);
+  if (Number(transactionAmount) > earnedProfit) {
+    toast.error("Cannot withdraw more than earned profit!");
+    return;
+  }
+
+  const selectedMonth = format(withdrawDate, 'yyyy-MM');
+  
+  // Check if full withdrawal already exists for this month
+  if (withdrawType === "full" && hasFullWithdrawalInMonth(currentInvestor.id, selectedMonth)) {
+    toast.error("Full withdrawal already made for this month!");
+    return;
+  }
+
+  // Check if custom withdrawal would exceed available profit for the month
+  if (withdrawType === "custom") {
+    const monthlyWithdrawals = getMonthlyWithdrawals(currentInvestor.id, selectedMonth);
+    if (monthlyWithdrawals + Number(transactionAmount) > earnedProfit) {
+      toast.error("This withdrawal would exceed available profit!");
+      return;
+    }
+  }
+  
+  withdrawProfit(
+    currentInvestor.id, 
+    Number(transactionAmount), 
+    withdrawType,
+    format(withdrawDate, 'yyyy-MM-dd'),
+    transactionNotes, 
+    transactionReceipt
+  );
+  toast.success("Profit withdrawn successfully!");
+  setTransactionAmount("");
+  setTransactionNotes("");
+  setTransactionReceipt("");
+  setWithdrawDate(new Date());
+  setWithdrawType("full");
+  setShowWithdraw(false);
+  reload();
+};
+const handleIncrease = () => {
+  if (!currentInvestor || !transactionAmount || Number(transactionAmount) <= 0) {
+    toast.error("Valid amount is required");
+    return;
+  }
+  
+  increaseInvestment(currentInvestor.id, Number(transactionAmount), transactionNotes, transactionReceipt);
+  toast.success("Investment increased successfully!");
+  setTransactionAmount("");
+  setTransactionNotes("");
+  setTransactionReceipt("");
+  setShowIncrease(false);
+  reload();
+};
+
+const handleDecrease = () => {
+  if (!currentInvestor || !transactionAmount || Number(transactionAmount) <= 0) {
+    toast.error("Valid amount is required");
+    return;
+  }
+  
+  if (Number(transactionAmount) > currentInvestor.amount) {
+    toast.error("Cannot decrease more than current investment!");
+    return;
+  }
+  
+  decreaseInvestment(currentInvestor.id, Number(transactionAmount), transactionNotes, transactionReceipt);
+  toast.success("Investment decreased successfully!");
+  setTransactionAmount("");
+  setTransactionNotes("");
+  setTransactionReceipt("");
+  setShowDecrease(false);
+  reload();
+};
+
+
+
+const handleTransactionFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+  const file = e.target.files?.[0];
+  if (file) {
+    if (file.size > 5 * 1024 * 1024) {
+      toast.error("File size should be less than 5MB");
+      return;
+    }
+    const reader = new FileReader();
+    reader.onloadend = () => {
+      setTransactionReceipt(reader.result as string);
+    };
+    reader.readAsDataURL(file);
+  }
+};
+
+const printReceipt = (transaction: any, investorName: string) => {
+  const printWindow = window.open('', '_blank');
+  if (!printWindow) return;
+  
+  const getTransactionTitle = () => {
+    if (transaction.type === 'reinvest') return 'Reinvestment';
+    if (transaction.type === 'increase') return 'Increase';
+    if (transaction.type === 'decrease') return 'Decrease';
+    if (transaction.type === 'withdraw') return `Profit Withdrawal (${transaction.withdrawType === 'full' ? 'Full' : 'Custom'})`;
+    return transaction.type;
+  };
+  
+  const receiptHTML = `
+    <!DOCTYPE html>
+    <html>
+    <head>
+      <title>Receipt - ${transaction.type}</title>
+      <style>
+        body { font-family: Arial, sans-serif; padding: 40px; max-width: 600px; margin: 0 auto; }
+        .header { text-align: center; border-bottom: 2px solid #000; padding-bottom: 20px; margin-bottom: 20px; }
+        .header h1 { margin: 0; font-size: 24px; }
+        .header p { margin: 5px 0; color: #666; }
+        .content { margin: 20px 0; }
+        .row { display: flex; justify-content: space-between; margin: 10px 0; padding: 10px; background: #f5f5f5; }
+        .row.highlight { background: #e8f5e9; font-weight: bold; font-size: 18px; }
+        .label { font-weight: bold; }
+        .footer { margin-top: 40px; padding-top: 20px; border-top: 1px solid #ddd; text-align: center; color: #666; }
+        .receipt-image { margin: 20px 0; text-align: center; }
+        .receipt-image img { max-width: 100%; border: 1px solid #ddd; }
+        @media print { button { display: none; } }
+      </style>
+    </head>
+    <body>
+      <div class="header">
+        <h1>Investment ${getTransactionTitle()} Receipt</h1>
+        <p>Date: ${transaction.date}</p>
+        <p>Receipt ID: ${transaction.id}</p>
+      </div>
+      <div class="content">
+        <div class="row">
+          <span class="label">Investor Name:</span>
+          <span>${investorName}</span>
+        </div>
+        <div class="row">
+          <span class="label">Transaction Type:</span>
+          <span style="text-transform: capitalize;">${getTransactionTitle()}</span>
+        </div>
+        <div class="row highlight">
+          <span class="label">Amount:</span>
+          <span>PKR ${transaction.amount.toLocaleString()}</span>
+        </div>
+        ${transaction.notes ? `
+        <div class="row">
+          <span class="label">Notes:</span>
+          <span>${transaction.notes}</span>
+        </div>
+        ` : ''}
+        ${transaction.receipt ? `
+        <div class="receipt-image">
+          <p class="label">Attached Receipt:</p>
+          <img src="${transaction.receipt}" alt="Receipt" />
+        </div>
+        ` : ''}
+      </div>
+      <div class="footer">
+        <p>This is a computer-generated receipt</p>
+        <p>Generated on ${new Date().toLocaleString()}</p>
+        <button onclick="window.print()" style="margin-top: 20px; padding: 10px 20px; background: #000; color: #fff; border: none; cursor: pointer;">Print Receipt</button>
+      </div>
+    </body>
+    </html>
+  `;
+  
+  printWindow.document.write(receiptHTML);
+  printWindow.document.close();
+};
 
   return (
     <div className="space-y-6">
@@ -137,6 +378,8 @@ const InvestorManagement = () => {
                   <TableHead>Amount</TableHead>
                   <TableHead>Date</TableHead>
                   <TableHead>Status</TableHead>
+                  <TableHead>Receipt</TableHead> {/* ADD THIS */}
+                      <TableHead>Last Withdrawal</TableHead> {/* ADD THIS */}
                   <TableHead className="w-12"></TableHead>
                 </TableRow>
               </TableHeader>
@@ -153,20 +396,74 @@ const InvestorManagement = () => {
                     <TableCell className="font-semibold text-emerald-500">{formatPKR(inv.amount)}</TableCell>
                     <TableCell className="text-muted-foreground">{inv.date}</TableCell>
                     <TableCell>
-                      <Badge variant={inv.status === "active" ? "default" : "secondary"}>{inv.status}</Badge>
-                    </TableCell>
+  <Badge variant={inv.status === "active" ? "default" : "secondary"}>{inv.status}</Badge>
+</TableCell>
+<TableCell> {/* ADD THIS CELL */}
+  {inv.receipt ? (
+    <img src={inv.receipt} alt="Receipt" className="h-8 w-8 object-cover rounded border" />
+  ) : (
+    <span className="text-xs text-muted-foreground">—</span>
+  )}
+</TableCell>
+<TableCell>
+  {(() => {
+    const lastWithdraw = getLastWithdrawal(inv.id);
+    if (!lastWithdraw) return <span className="text-xs text-muted-foreground">—</span>;
+    
+    return (
+      <div>
+        <p className="text-xs font-medium">{formatPKR(lastWithdraw.amount)}</p>
+        <p className="text-xs text-muted-foreground">
+          {format(new Date(lastWithdraw.date), 'MMM yyyy')}
+          {lastWithdraw.withdrawType === 'full' && (
+            <Badge variant="secondary" className="ml-1 text-[9px] px-1 py-0">Full</Badge>
+          )}
+        </p>
+      </div>
+    );
+  })()}
+</TableCell>
+
                     <TableCell>
                       <DropdownMenu>
                         <DropdownMenuTrigger asChild>
                           <Button variant="ghost" size="icon"><MoreHorizontal className="h-4 w-4" /></Button>
                         </DropdownMenuTrigger>
-                        <DropdownMenuContent align="end">
-                          <DropdownMenuItem onClick={() => setSelectedInvestor(inv)}><Eye className="mr-2 h-4 w-4" />View Details</DropdownMenuItem>
-                          <DropdownMenuItem onClick={() => handleToggleStatus(inv)}>
-                            {inv.status === "active" ? "Deactivate" : "Activate"}
-                          </DropdownMenuItem>
-                          <DropdownMenuItem className="text-destructive" onClick={() => handleDelete(inv.id)}><Trash2 className="mr-2 h-4 w-4" />Delete</DropdownMenuItem>
-                        </DropdownMenuContent>
+                 <DropdownMenuContent align="end">
+  <DropdownMenuItem onClick={() => setSelectedInvestor(inv)}>
+    <Eye className="mr-2 h-4 w-4" />View Details
+  </DropdownMenuItem>
+  <DropdownMenuItem onClick={() => {
+    setCurrentInvestor(inv);
+    setShowWithdraw(true);
+  }}>
+    <Wallet className="mr-2 h-4 w-4" />Withdraw Profit
+  </DropdownMenuItem>
+  <DropdownMenuItem onClick={() => {
+    setCurrentInvestor(inv);
+    setShowReinvest(true);
+  }}>
+    <RefreshCw className="mr-2 h-4 w-4" />Reinvest Profit
+  </DropdownMenuItem>
+  <DropdownMenuItem onClick={() => {
+    setCurrentInvestor(inv);
+    setShowIncrease(true);
+  }}>
+    <ArrowUpCircle className="mr-2 h-4 w-4" />Increase Investment
+  </DropdownMenuItem>
+  <DropdownMenuItem onClick={() => {
+    setCurrentInvestor(inv);
+    setShowDecrease(true);
+  }}>
+    <ArrowDownCircle className="mr-2 h-4 w-4" />Decrease Investment
+  </DropdownMenuItem>
+  <DropdownMenuItem onClick={() => handleToggleStatus(inv)}>
+    {inv.status === "active" ? "Deactivate" : "Activate"}
+  </DropdownMenuItem>
+  <DropdownMenuItem className="text-destructive" onClick={() => handleDelete(inv.id)}>
+    <Trash2 className="mr-2 h-4 w-4" />Delete
+  </DropdownMenuItem>
+</DropdownMenuContent>
                       </DropdownMenu>
                     </TableCell>
                   </TableRow>
@@ -177,13 +474,13 @@ const InvestorManagement = () => {
         </CardContent>
       </Card>
 
-      {/* Add Investor Dialog */}
+  {/* Add Investor Dialog */}
       <Dialog open={showAdd} onOpenChange={setShowAdd}>
-        <DialogContent className="sm:max-w-md">
+        <DialogContent className="sm:max-w-md max-h-[90vh] flex flex-col">
           <DialogHeader>
             <DialogTitle>Add New Investor</DialogTitle>
           </DialogHeader>
-          <div className="space-y-4">
+          <div className="space-y-4 overflow-y-auto flex-1 pr-2">
             <div className="space-y-2">
               <Label>Full Name *</Label>
               <Input value={name} onChange={(e) => setName(e.target.value)} placeholder="e.g. Ali Hassan" />
@@ -216,17 +513,316 @@ const InvestorManagement = () => {
               <Label>Notes</Label>
               <Textarea value={notes} onChange={(e) => setNotes(e.target.value)} placeholder="Optional notes..." rows={2} />
             </div>
-            <div className="flex gap-2 justify-end pt-2">
-              <Button variant="outline" onClick={() => { resetForm(); setShowAdd(false); }}>Cancel</Button>
-              <Button onClick={handleAdd}>Add Investor</Button>
+            <div className="space-y-2">
+              <Label>Receipt (Optional)</Label>
+              <Input 
+                type="file" 
+                accept="image/*" 
+                onChange={handleFileChange}
+                className="cursor-pointer"
+              />
+              {receipt && (
+                <div className="mt-2">
+                  <img src={receipt} alt="Receipt preview" className="h-20 w-20 object-cover rounded border" />
+                </div>
+              )}
             </div>
+          </div>
+          <div className="flex gap-2 justify-end pt-4 border-t">
+            <Button variant="outline" onClick={() => { resetForm(); setShowAdd(false); }}>Cancel</Button>
+            <Button onClick={handleAdd}>Add Investor</Button>
           </div>
         </DialogContent>
       </Dialog>
 
-      {/* Investor Detail Dialog */}
+      {/* Reinvest Profit Dialog */}
+      <Dialog open={showReinvest} onOpenChange={setShowReinvest}>
+        <DialogContent className="sm:max-w-md">
+          <DialogHeader>
+            <DialogTitle>Reinvest Profit</DialogTitle>
+          </DialogHeader>
+          {currentInvestor && (
+            <div className="space-y-4">
+              <div className="bg-muted/50 rounded-lg p-3">
+                <p className="text-sm text-muted-foreground">Investor: <span className="font-bold text-foreground">{currentInvestor.name}</span></p>
+                <p className="text-sm text-muted-foreground">Available Profit: <span className="font-bold text-emerald-500">{formatPKR(getInvestorEarnedProfit(currentInvestor.id))}</span></p>
+              </div>
+              <div className="space-y-2">
+                <Label>Reinvest Amount (PKR) *</Label>
+                <Input 
+                  type="number" 
+                  value={transactionAmount} 
+                  onChange={(e) => setTransactionAmount(e.target.value)} 
+                  placeholder="Enter amount to reinvest"
+                />
+              </div>
+              <div className="space-y-2">
+                <Label>Receipt (Optional)</Label>
+                <Input 
+                  type="file" 
+                  accept="image/*" 
+                  onChange={handleTransactionFileChange}
+                  className="cursor-pointer"
+                />
+                {transactionReceipt && (
+                  <div className="mt-2">
+                    <img src={transactionReceipt} alt="Receipt preview" className="h-20 w-20 object-cover rounded border" />
+                  </div>
+                )}
+              </div>
+              <div className="flex gap-2 justify-end pt-2">
+                <Button variant="outline" onClick={() => {
+                  setShowReinvest(false);
+                  setTransactionAmount("");
+                  setTransactionReceipt("");
+                }}>Cancel</Button>
+                <Button onClick={handleReinvest}>Reinvest</Button>
+              </div>
+            </div>
+          )}
+        </DialogContent>
+      </Dialog>
+
+      {/* Increase Investment Dialog */}
+      <Dialog open={showIncrease} onOpenChange={setShowIncrease}>
+        <DialogContent className="sm:max-w-md">
+          <DialogHeader>
+            <DialogTitle>Increase Investment</DialogTitle>
+          </DialogHeader>
+          {currentInvestor && (
+            <div className="space-y-4">
+              <div className="bg-muted/50 rounded-lg p-3">
+                <p className="text-sm text-muted-foreground">Investor: <span className="font-bold text-foreground">{currentInvestor.name}</span></p>
+                <p className="text-sm text-muted-foreground">Current Investment: <span className="font-bold text-primary">{formatPKR(currentInvestor.amount)}</span></p>
+              </div>
+              <div className="space-y-2">
+                <Label>Additional Amount (PKR) *</Label>
+                <Input 
+                  type="number" 
+                  value={transactionAmount} 
+                  onChange={(e) => setTransactionAmount(e.target.value)} 
+                  placeholder="Enter additional amount"
+                />
+              </div>
+              <div className="space-y-2">
+                <Label>Notes</Label>
+                <Textarea 
+                  value={transactionNotes} 
+                  onChange={(e) => setTransactionNotes(e.target.value)} 
+                  placeholder="Optional notes..." 
+                  rows={2}
+                />
+              </div>
+              <div className="space-y-2">
+                <Label>Receipt (Optional)</Label>
+                <Input 
+                  type="file" 
+                  accept="image/*" 
+                  onChange={handleTransactionFileChange}
+                  className="cursor-pointer"
+                />
+                {transactionReceipt && (
+                  <div className="mt-2">
+                    <img src={transactionReceipt} alt="Receipt preview" className="h-20 w-20 object-cover rounded border" />
+                  </div>
+                )}
+              </div>
+              <div className="flex gap-2 justify-end pt-2">
+                <Button variant="outline" onClick={() => {
+                  setShowIncrease(false);
+                  setTransactionAmount("");
+                  setTransactionNotes("");
+                  setTransactionReceipt("");
+                }}>Cancel</Button>
+                <Button onClick={handleIncrease}>Increase</Button>
+              </div>
+            </div>
+          )}
+        </DialogContent>
+      </Dialog>
+
+      {/* Decrease Investment Dialog */}
+      <Dialog open={showDecrease} onOpenChange={setShowDecrease}>
+        <DialogContent className="sm:max-w-md">
+          <DialogHeader>
+            <DialogTitle>Decrease Investment</DialogTitle>
+          </DialogHeader>
+          {currentInvestor && (
+            <div className="space-y-4">
+              <div className="bg-muted/50 rounded-lg p-3">
+                <p className="text-sm text-muted-foreground">Investor: <span className="font-bold text-foreground">{currentInvestor.name}</span></p>
+                <p className="text-sm text-muted-foreground">Current Investment: <span className="font-bold text-primary">{formatPKR(currentInvestor.amount)}</span></p>
+              </div>
+              <div className="space-y-2">
+                <Label>Decrease Amount (PKR) *</Label>
+                <Input 
+                  type="number" 
+                  value={transactionAmount} 
+                  onChange={(e) => setTransactionAmount(e.target.value)} 
+                  placeholder="Enter amount to decrease"
+                />
+              </div>
+              <div className="space-y-2">
+                <Label>Notes</Label>
+                <Textarea 
+                  value={transactionNotes} 
+                  onChange={(e) => setTransactionNotes(e.target.value)} 
+                  placeholder="Reason for decrease..." 
+                  rows={2}
+                />
+              </div>
+              <div className="space-y-2">
+                <Label>Receipt (Optional)</Label>
+                <Input 
+                  type="file" 
+                  accept="image/*" 
+                  onChange={handleTransactionFileChange}
+                  className="cursor-pointer"
+                />
+                {transactionReceipt && (
+                  <div className="mt-2">
+                    <img src={transactionReceipt} alt="Receipt preview" className="h-20 w-20 object-cover rounded border" />
+                  </div>
+                )}
+              </div>
+              <div className="flex gap-2 justify-end pt-2">
+                <Button variant="outline" onClick={() => {
+                  setShowDecrease(false);
+                  setTransactionAmount("");
+                  setTransactionNotes("");
+                  setTransactionReceipt("");
+                }}>Cancel</Button>
+                <Button onClick={handleDecrease} variant="destructive">Decrease</Button>
+              </div>
+            </div>
+          )}
+        </DialogContent>
+      </Dialog>
+
+{/* Withdraw Profit Dialog */}
+      <Dialog open={showWithdraw} onOpenChange={setShowWithdraw}>
+        <DialogContent className="sm:max-w-md max-h-[90vh] flex flex-col">
+          <DialogHeader>
+            <DialogTitle>Withdraw Profit</DialogTitle>
+          </DialogHeader>
+          {currentInvestor && (
+            <>
+              <div className="space-y-4 overflow-y-auto flex-1 pr-2">
+                <div className="bg-muted/50 rounded-lg p-3">
+                  <p className="text-sm text-muted-foreground">Investor: <span className="font-bold text-foreground">{currentInvestor.name}</span></p>
+                  <p className="text-sm text-muted-foreground">Available Profit: <span className="font-bold text-emerald-500">{formatPKR(getInvestorEarnedProfit(currentInvestor.id))}</span></p>
+                  <p className="text-sm text-muted-foreground">
+                    This Month Withdrawn: <span className="font-bold text-amber-500">
+                      {formatPKR(getMonthlyWithdrawals(currentInvestor.id, format(withdrawDate, 'yyyy-MM')))}
+                    </span>
+                  </p>
+                </div>
+
+                <div className="space-y-2">
+                  <Label>Withdrawal Type</Label>
+                  <Select value={withdrawType} onValueChange={(v: "full" | "custom") => {
+                    setWithdrawType(v);
+                    if (v === "full") {
+                      setTransactionAmount(getInvestorEarnedProfit(currentInvestor.id).toString());
+                    }
+                  }}>
+                    <SelectTrigger><SelectValue /></SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="full">Full Withdrawal (All Profit)</SelectItem>
+                      <SelectItem value="custom">Custom Amount</SelectItem>
+                    </SelectContent>
+                  </Select>
+                </div>
+
+                <div className="space-y-2">
+                  <Label>Withdrawal Date *</Label>
+                  <Popover>
+                    <PopoverTrigger asChild>
+                      <Button
+                        variant="outline"
+                        className={cn(
+                          "w-full justify-start text-left font-normal",
+                          !withdrawDate && "text-muted-foreground"
+                        )}
+                      >
+                        <CalendarIcon className="mr-2 h-4 w-4" />
+                        {withdrawDate ? format(withdrawDate, "PPP") : <span>Pick a date</span>}
+                      </Button>
+                    </PopoverTrigger>
+                    <PopoverContent className="w-auto p-0" align="start">
+                      <Calendar
+                        mode="single"
+                        selected={withdrawDate}
+                        onSelect={(date) => date && setWithdrawDate(date)}
+                        initialFocus
+                      />
+                    </PopoverContent>
+                  </Popover>
+                  {hasFullWithdrawalInMonth(currentInvestor.id, format(withdrawDate, 'yyyy-MM')) && (
+                    <p className="text-xs text-destructive">⚠️ Full withdrawal already made for this month!</p>
+                  )}
+                </div>
+
+                <div className="space-y-2">
+                  <Label>Withdrawal Amount (PKR) *</Label>
+                  <Input 
+                    type="number" 
+                    value={transactionAmount} 
+                    onChange={(e) => setTransactionAmount(e.target.value)} 
+                    placeholder="Enter amount to withdraw"
+                    disabled={withdrawType === "full"}
+                  />
+                  {withdrawType === "full" && (
+                    <p className="text-xs text-muted-foreground">Full profit will be withdrawn</p>
+                  )}
+                </div>
+
+                <div className="space-y-2">
+                  <Label>Notes</Label>
+                  <Textarea 
+                    value={transactionNotes} 
+                    onChange={(e) => setTransactionNotes(e.target.value)} 
+                    placeholder="Optional notes..." 
+                    rows={2}
+                  />
+                </div>
+
+                <div className="space-y-2">
+                  <Label>Receipt (Optional)</Label>
+                  <Input 
+                    type="file" 
+                    accept="image/*" 
+                    onChange={handleTransactionFileChange}
+                    className="cursor-pointer"
+                  />
+                  {transactionReceipt && (
+                    <div className="mt-2">
+                      <img src={transactionReceipt} alt="Receipt preview" className="h-20 w-20 object-cover rounded border" />
+                    </div>
+                  )}
+                </div>
+              </div>
+              <div className="flex gap-2 justify-end pt-4 border-t">
+                <Button variant="outline" onClick={() => {
+                  setShowWithdraw(false);
+                  setTransactionAmount("");
+                  setTransactionNotes("");
+                  setTransactionReceipt("");
+                  setWithdrawDate(new Date());
+                  setWithdrawType("full");
+                }}>Cancel</Button>
+                <Button onClick={handleWithdraw} disabled={
+                  withdrawType === "full" && hasFullWithdrawalInMonth(currentInvestor.id, format(withdrawDate, 'yyyy-MM'))
+                }>Withdraw</Button>
+              </div>
+            </>
+          )}
+        </DialogContent>
+      </Dialog>
+
+   {/* Investor Detail Dialog */}
       <Dialog open={!!selectedInvestor} onOpenChange={() => setSelectedInvestor(null)}>
-        <DialogContent className="sm:max-w-lg">
+        <DialogContent className="sm:max-w-lg max-h-[90vh] flex flex-col">
           <DialogHeader>
             <DialogTitle>Investor Details</DialogTitle>
           </DialogHeader>
@@ -235,7 +831,7 @@ const InvestorManagement = () => {
             const capitalDeployed = getInvestorCapitalDeployed(selectedInvestor.id);
             const linkedPurchases = getPurchasesForInvestor(selectedInvestor.id);
             return (
-            <div className="space-y-5">
+            <div className="space-y-5 overflow-y-auto flex-1 pr-2">
               <div className="flex items-center gap-4">
                 <div className="h-14 w-14 rounded-full hero-gradient flex items-center justify-center text-primary-foreground font-bold text-lg">
                   {selectedInvestor.name.split(" ").map(n => n[0]).join("")}
@@ -262,7 +858,7 @@ const InvestorManagement = () => {
                   </div>
                 </div>
                 <div className="flex items-center gap-2">
-                  <Calendar className="h-4 w-4 text-muted-foreground" />
+                  <CalendarIcon className="h-4 w-4 text-muted-foreground" />
                   <div>
                     <p className="text-xs text-muted-foreground">Date Added</p>
                     <p className="text-sm font-medium">{selectedInvestor.date}</p>
@@ -300,6 +896,66 @@ const InvestorManagement = () => {
                   </CardContent>
                 </Card>
               </div>
+           {selectedInvestor.receipt && (
+                <>
+                  <Separator />
+                  <div>
+                    <p className="text-xs text-muted-foreground mb-2 font-semibold">Receipt</p>
+                    <img 
+                      src={selectedInvestor.receipt} 
+                      alt="Receipt" 
+                      className="max-w-full h-auto rounded border max-h-64 object-contain"
+                    />
+                  </div>
+                </>
+              )}
+              {/* ADD TRANSACTION HISTORY */}
+              {(() => {
+                const transactions = getTransactionsForInvestor(selectedInvestor.id);
+                if (transactions.length > 0) {
+                  return (
+                    <>
+                      <Separator />
+                      <div>
+                        <p className="text-xs text-muted-foreground mb-2 font-semibold">Transaction History</p>
+                        <div className="space-y-2 max-h-60 overflow-y-auto">
+                          {transactions.map(t => (
+                            <div key={t.id} className="flex justify-between items-center text-sm border-b border-border pb-2 last:border-0">
+                            <div>
+  <p className="font-medium capitalize flex items-center gap-2">
+    {t.type === 'reinvest' && <RefreshCw className="h-3 w-3" />}
+    {t.type === 'increase' && <ArrowUpCircle className="h-3 w-3 text-emerald-500" />}
+    {t.type === 'decrease' && <ArrowDownCircle className="h-3 w-3 text-red-500" />}
+    {t.type === 'withdraw' && <Wallet className="h-3 w-3 text-amber-500" />}
+    {t.type === 'withdraw' ? `Withdraw (${t.withdrawType})` : t.type}
+  </p>
+  <p className="text-xs text-muted-foreground">{t.date} {t.notes && `• ${t.notes}`}</p>
+</div>
+                              <div className="text-right flex items-center gap-2">
+                                <div>
+                                  <p className={`font-semibold ${t.type === 'decrease' ? 'text-red-500' : 'text-emerald-500'}`}>
+                                    {t.type === 'decrease' ? '-' : '+'}{formatPKR(t.amount)}
+                                  </p>
+                                  {t.receipt && <Badge variant="outline" className="text-[10px]">Has Receipt</Badge>}
+                                </div>
+                                <Button 
+                                  size="icon" 
+                                  variant="ghost" 
+                                  className="h-7 w-7"
+                                  onClick={() => printReceipt(t, selectedInvestor.name)}
+                                >
+                                  <Download className="h-3 w-3" />
+                                </Button>
+                              </div>
+                            </div>
+                          ))}
+                        </div>
+                      </div>
+                    </>
+                  );
+                }
+                return null;
+              })()}
               {linkedPurchases.length > 0 && (
                 <>
                   <Separator />
