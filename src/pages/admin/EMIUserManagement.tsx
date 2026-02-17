@@ -1,10 +1,11 @@
 import { useState, useEffect } from "react";
-import { Search, Plus, MoreHorizontal, Eye, Trash2, Mail, Phone as PhoneIcon, Calendar, Smartphone, Package } from "lucide-react";
+import { Search, Plus, MoreHorizontal, Eye, Trash2, Mail, Phone as PhoneIcon, Calendar, Smartphone, Package,Pencil } from "lucide-react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Label } from "@/components/ui/label";
+import { Textarea } from "@/components/ui/textarea";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Separator } from "@/components/ui/separator";
 import { Progress } from "@/components/ui/progress";
@@ -39,6 +40,21 @@ const EMIUserManagement = () => {
   const [investorProfitPercent, setInvestorProfitPercent] = useState("");
   const [selectedInvestorId, setSelectedInvestorId] = useState("auto");
   const [receipt, setReceipt] = useState<string>(""); 
+  const [showEdit, setShowEdit] = useState(false);
+const [editingPurchase, setEditingPurchase] = useState<EMIPurchase | null>(null);
+const [editCustomerName, setEditCustomerName] = useState("");
+const [editCustomerPhone, setEditCustomerPhone] = useState("");
+const [editCustomerEmail, setEditCustomerEmail] = useState("");
+const [editItemName, setEditItemName] = useState("");
+const [editItemCategory, setEditItemCategory] = useState("mobile");
+const [editCostPrice, setEditCostPrice] = useState("");
+const [editMarkupType, setEditMarkupType] = useState<"percentage" | "fixed">("percentage");
+const [editMarkupValue, setEditMarkupValue] = useState("");
+const [editAdvancePayment, setEditAdvancePayment] = useState("");
+const [editInstallmentMonths, setEditInstallmentMonths] = useState("");
+const [editInvestorProfitPercent, setEditInvestorProfitPercent] = useState("");
+const [editInvestorId, setEditInvestorId] = useState("auto");
+const [editReceipt, setEditReceipt] = useState<string>("");
 
   const reload = () => setPurchases(getPurchases());
   useEffect(() => { reload(); }, []);
@@ -137,6 +153,87 @@ const resetForm = () => {
     toast.success("Installment marked as paid");
     reload();
   };
+
+  const openEdit = (p: EMIPurchase) => {
+  setEditingPurchase(p);
+  setEditCustomerName(p.customerName);
+  setEditCustomerPhone(p.customerPhone);
+  setEditCustomerEmail(p.customerEmail);
+  setEditItemName(p.itemName);
+  setEditItemCategory(p.itemCategory);
+  setEditCostPrice(String(p.costPrice));
+  setEditMarkupType(p.markupType);
+  setEditMarkupValue(String(p.markupValue));
+  setEditAdvancePayment(String(p.advancePayment));
+  setEditInstallmentMonths(String(p.installmentMonths));
+  setEditInvestorProfitPercent(String(p.investorProfitPercent));
+  setEditInvestorId(p.investorId);
+  setEditReceipt(p.receipt || "");
+  setShowEdit(true);
+};
+
+const handleEditFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+  const file = e.target.files?.[0];
+  if (file) {
+    if (file.size > 5 * 1024 * 1024) {
+      toast.error("File size should be less than 5MB");
+      return;
+    }
+    const reader = new FileReader();
+    reader.onloadend = () => setEditReceipt(reader.result as string);
+    reader.readAsDataURL(file);
+  }
+};
+
+const handleEdit = () => {
+  if (!editingPurchase || !editCustomerName || !editItemName || Number(editCostPrice) <= 0) {
+    toast.error("Customer name, item name, and valid cost price are required");
+    return;
+  }
+
+  const editCost = Number(editCostPrice);
+  const editMarkup = Number(editMarkupValue);
+  const editSelling = calculateSellingPrice(editCost, editMarkupType, editMarkup);
+  const editAdvance = Number(editAdvancePayment);
+  const editMonths = Number(editInstallmentMonths) || 1;
+  const editRemaining = editSelling - editAdvance - (editingPurchase.monthlyInstallment * editingPurchase.paidInstallments);
+  const editMonthlyEMI = calculateMonthlyInstallment(editSelling - editAdvance, editMonths);
+  const editProfitPercent = Number(editInvestorProfitPercent) || settings.defaultInvestorProfitPercent;
+
+  updatePurchase(editingPurchase.id, {
+    customerName: editCustomerName,
+    customerPhone: editCustomerPhone,
+    customerEmail: editCustomerEmail,
+    itemName: editItemName,
+    itemCategory: editItemCategory,
+    costPrice: editCost,
+    markupType: editMarkupType,
+    markupValue: editMarkup,
+    sellingPrice: editSelling,
+    advancePayment: editAdvance,
+    remainingAmount: Math.max(0, editRemaining),
+    installmentMonths: editMonths,
+    monthlyInstallment: editMonthlyEMI,
+    investorProfitPercent: editProfitPercent,
+    investorId: editInvestorId,
+    receipt: editReceipt,
+  });
+
+  toast.success("Purchase updated successfully!");
+  setShowEdit(false);
+  setEditingPurchase(null);
+  reload();
+};
+
+const editCost = Number(editCostPrice) || 0;
+const editMarkup = Number(editMarkupValue) || (editMarkupType === "percentage" ? settings.defaultMarkupPercentage : settings.defaultMarkupFixed);
+const editSellingPrice = calculateSellingPrice(editCost, editMarkupType, editMarkup);
+const editProfit = editSellingPrice - editCost;
+const editProfitPct = Number(editInvestorProfitPercent) || settings.defaultInvestorProfitPercent;
+const editInvestorShare = Math.round(editProfit * editProfitPct / 100);
+const editPlatformShare = editProfit - editInvestorShare;
+const editRemaining = editSellingPrice - (Number(editAdvancePayment) || 0);
+const editMonthlyEMIPreview = calculateMonthlyInstallment(editRemaining, Number(editInstallmentMonths) || 1);
 
   return (
     <div className="space-y-6">
@@ -245,6 +342,9 @@ const resetForm = () => {
                         </DropdownMenuTrigger>
                         <DropdownMenuContent align="end">
                           <DropdownMenuItem onClick={() => setSelectedUser(p)}><Eye className="mr-2 h-4 w-4" />View Details</DropdownMenuItem>
+                            <DropdownMenuItem onClick={() => openEdit(p)}>  {/* ADD THIS */}
+    <Pencil className="mr-2 h-4 w-4" />Edit Purchase
+  </DropdownMenuItem>
                           {p.status === "active" && (
                             <DropdownMenuItem onClick={() => handleMarkPaid(p)}>Mark Installment Paid</DropdownMenuItem>
                           )}
@@ -415,6 +515,154 @@ const resetForm = () => {
             <Button variant="outline" onClick={() => { resetForm(); setShowAdd(false); }}>Cancel</Button>
             <Button onClick={handleAdd}>Add Purchase</Button>
           </div>
+        </DialogContent>
+      </Dialog>
+
+      {/* Edit Purchase Dialog */}
+      <Dialog open={showEdit} onOpenChange={setShowEdit}>
+        <DialogContent className="sm:max-w-lg max-h-[90vh] flex flex-col">
+          <DialogHeader>
+            <DialogTitle>Edit Purchase</DialogTitle>
+          </DialogHeader>
+          {editingPurchase && (
+            <>
+              <div className="space-y-4 overflow-y-auto flex-1 pr-2">
+                <Separator />
+                <p className="text-sm font-semibold text-foreground">Customer Details</p>
+                <div className="space-y-2">
+                  <Label>Customer Name *</Label>
+                  <Input value={editCustomerName} onChange={(e) => setEditCustomerName(e.target.value)} placeholder="e.g. Ahmed Ali" />
+                </div>
+                <div className="grid grid-cols-2 gap-3">
+                  <div className="space-y-2">
+                    <Label>Phone</Label>
+                    <Input value={editCustomerPhone} onChange={(e) => setEditCustomerPhone(e.target.value)} placeholder="+92 310 1234567" />
+                  </div>
+                  <div className="space-y-2">
+                    <Label>Email</Label>
+                    <Input value={editCustomerEmail} onChange={(e) => setEditCustomerEmail(e.target.value)} placeholder="ahmed@email.com" />
+                  </div>
+                </div>
+
+                <Separator />
+                <p className="text-sm font-semibold text-foreground">Item Details</p>
+                <div className="grid grid-cols-2 gap-3">
+                  <div className="space-y-2">
+                    <Label>Item Name *</Label>
+                    <Input value={editItemName} onChange={(e) => setEditItemName(e.target.value)} placeholder="e.g. iPhone 15" />
+                  </div>
+                  <div className="space-y-2">
+                    <Label>Category</Label>
+                    <Select value={editItemCategory} onValueChange={setEditItemCategory}>
+                      <SelectTrigger><SelectValue /></SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value="mobile">Mobile Phone</SelectItem>
+                        <SelectItem value="laptop">Laptop</SelectItem>
+                        <SelectItem value="tablet">Tablet</SelectItem>
+                        <SelectItem value="appliance">Home Appliance</SelectItem>
+                        <SelectItem value="other">Other</SelectItem>
+                      </SelectContent>
+                    </Select>
+                  </div>
+                </div>
+
+                <Separator />
+                <p className="text-sm font-semibold text-foreground">Pricing & Markup</p>
+                <div className="space-y-2">
+                  <Label>Cost Price (PKR) *</Label>
+                  <Input type="number" value={editCostPrice} onChange={(e) => setEditCostPrice(e.target.value)} />
+                </div>
+                <div className="grid grid-cols-2 gap-3">
+                  <div className="space-y-2">
+                    <Label>Markup Type</Label>
+                    <Select value={editMarkupType} onValueChange={(v: "percentage" | "fixed") => setEditMarkupType(v)}>
+                      <SelectTrigger><SelectValue /></SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value="percentage">Percentage (%)</SelectItem>
+                        <SelectItem value="fixed">Fixed Amount (PKR)</SelectItem>
+                      </SelectContent>
+                    </Select>
+                  </div>
+                  <div className="space-y-2">
+                    <Label>Markup Value</Label>
+                    <Input type="number" value={editMarkupValue} onChange={(e) => setEditMarkupValue(e.target.value)} />
+                  </div>
+                </div>
+                {editCost > 0 && (
+                  <div className="bg-muted/50 rounded-lg p-3 text-sm space-y-1">
+                    <div className="flex justify-between"><span className="text-muted-foreground">Selling Price:</span><span className="font-bold text-primary">{formatPKR(editSellingPrice)}</span></div>
+                    <div className="flex justify-between"><span className="text-muted-foreground">Total Profit:</span><span>{formatPKR(editProfit)}</span></div>
+                    <div className="flex justify-between"><span className="text-muted-foreground">Investor Share ({editProfitPct}%):</span><span className="text-emerald-500">{formatPKR(editInvestorShare)}</span></div>
+                    <div className="flex justify-between"><span className="text-muted-foreground">Platform Share:</span><span className="text-amber-500">{formatPKR(editPlatformShare)}</span></div>
+                  </div>
+                )}
+
+                <Separator />
+                <p className="text-sm font-semibold text-foreground">Investor Assignment</p>
+                <div className="space-y-2">
+                  <Label>Assign Investor</Label>
+                  <Select value={editInvestorId} onValueChange={setEditInvestorId}>
+                    <SelectTrigger><SelectValue /></SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="auto">Auto (Proportional)</SelectItem>
+                      {allInvestors.map(inv => (
+                        <SelectItem key={inv.id} value={inv.id}>{inv.name} — {formatPKR(inv.amount)}</SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </div>
+                <div className="space-y-2">
+                  <Label>Investor Profit Percentage (%)</Label>
+                  <Input type="number" value={editInvestorProfitPercent} onChange={(e) => setEditInvestorProfitPercent(e.target.value)} min="0" max="100" />
+                </div>
+
+                <Separator />
+                <p className="text-sm font-semibold text-foreground">Payment Plan</p>
+                <div className="grid grid-cols-2 gap-3">
+                  <div className="space-y-2">
+                    <Label>Advance Payment (PKR)</Label>
+                    <Input type="number" value={editAdvancePayment} onChange={(e) => setEditAdvancePayment(e.target.value)} />
+                  </div>
+                  <div className="space-y-2">
+                    <Label>Installment Months</Label>
+                    <Input type="number" value={editInstallmentMonths} onChange={(e) => setEditInstallmentMonths(e.target.value)} />
+                  </div>
+                </div>
+                {editCost > 0 && (
+                  <div className="bg-muted/50 rounded-lg p-3 text-sm space-y-1">
+                    <div className="flex justify-between font-bold">
+                      <span>Monthly Installment:</span>
+                      <span className="text-primary">{formatPKR(editMonthlyEMIPreview)}</span>
+                    </div>
+                    <p className="text-[10px] text-amber-500">⚠️ Changing months recalculates future installments only. Paid installments remain unchanged.</p>
+                  </div>
+                )}
+
+                <Separator />
+                <div className="space-y-2">
+                  <Label>Receipt</Label>
+                  <Input type="file" accept="image/*" onChange={handleEditFileChange} className="cursor-pointer" />
+                  {editReceipt && (
+                    <div className="mt-2 relative w-fit">
+                      <img src={editReceipt} alt="Receipt preview" className="h-20 w-20 object-cover rounded border" />
+                      <Button
+                        size="icon"
+                        variant="destructive"
+                        className="absolute -top-2 -right-2 h-5 w-5"
+                        onClick={() => setEditReceipt("")}
+                      >
+                        <Trash2 className="h-3 w-3" />
+                      </Button>
+                    </div>
+                  )}
+                </div>
+              </div>
+              <div className="flex gap-2 justify-end pt-4 border-t">
+                <Button variant="outline" onClick={() => { setShowEdit(false); setEditingPurchase(null); }}>Cancel</Button>
+                <Button onClick={handleEdit}>Save Changes</Button>
+              </div>
+            </>
+          )}
         </DialogContent>
       </Dialog>
 
