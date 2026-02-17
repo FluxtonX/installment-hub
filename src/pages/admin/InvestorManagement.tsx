@@ -1,5 +1,5 @@
 import { useState, useEffect } from "react";
-import { Search, Plus, MoreHorizontal, Eye, Trash2, Mail, Phone, Calendar as CalendarIcon, TrendingUp, DollarSign, Briefcase , Download, ArrowUpCircle, ArrowDownCircle, RefreshCw,Wallet} from "lucide-react";
+import { Search, Plus, MoreHorizontal, Eye, Trash2, Mail, Phone, Calendar as CalendarIcon, TrendingUp, DollarSign, Briefcase , Download, ArrowUpCircle, ArrowDownCircle, RefreshCw,Wallet, Pencil} from "lucide-react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 
@@ -52,6 +52,15 @@ const InvestorManagement = () => {
   const [showWithdraw, setShowWithdraw] = useState(false);
   const [withdrawType, setWithdrawType] = useState<"full" | "custom">("full");
   const [withdrawDate, setWithdrawDate] = useState<Date>(new Date());
+  const [showEdit, setShowEdit] = useState(false);
+const [editingInvestor, setEditingInvestor] = useState<Investor | null>(null);
+const [editName, setEditName] = useState("");
+const [editPhone, setEditPhone] = useState("");
+const [editEmail, setEditEmail] = useState("");
+const [editAmount, setEditAmount] = useState("");
+const [editNotes, setEditNotes] = useState("");
+const [editStatus, setEditStatus] = useState<"active" | "inactive">("active");
+const [editReceipt, setEditReceipt] = useState<string>("");
 
   const reload = () => setInvestors(getInvestors());
   useEffect(() => { reload(); }, []);
@@ -121,6 +130,51 @@ const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     toast.success("Status updated");
     reload();
   };
+
+  const openEdit = (inv: Investor) => {
+  setEditingInvestor(inv);
+  setEditName(inv.name);
+  setEditPhone(inv.phone);
+  setEditEmail(inv.email);
+  setEditAmount(String(inv.amount));
+  setEditNotes(inv.notes);
+  setEditStatus(inv.status);
+  setEditReceipt(inv.receipt || "");
+  setShowEdit(true);
+};
+
+const handleEditFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+  const file = e.target.files?.[0];
+  if (file) {
+    if (file.size > 5 * 1024 * 1024) {
+      toast.error("File size should be less than 5MB");
+      return;
+    }
+    const reader = new FileReader();
+    reader.onloadend = () => setEditReceipt(reader.result as string);
+    reader.readAsDataURL(file);
+  }
+};
+
+const handleEdit = () => {
+  if (!editingInvestor || !editName || !editAmount || Number(editAmount) <= 0) {
+    toast.error("Name and valid amount are required");
+    return;
+  }
+  updateInvestor(editingInvestor.id, {
+    name: editName,
+    phone: editPhone,
+    email: editEmail,
+    amount: Number(editAmount),
+    notes: editNotes,
+    status: editStatus,
+    receipt: editReceipt,
+  });
+  toast.success("Investor updated successfully!");
+  setShowEdit(false);
+  setEditingInvestor(null);
+  reload();
+};
 
   const handleReinvest = () => {
   if (!currentInvestor || !transactionAmount || Number(transactionAmount) <= 0) {
@@ -431,9 +485,12 @@ const printReceipt = (transaction: any, investorName: string) => {
                           <Button variant="ghost" size="icon"><MoreHorizontal className="h-4 w-4" /></Button>
                         </DropdownMenuTrigger>
                  <DropdownMenuContent align="end">
-  <DropdownMenuItem onClick={() => setSelectedInvestor(inv)}>
-    <Eye className="mr-2 h-4 w-4" />View Details
-  </DropdownMenuItem>
+ <DropdownMenuItem onClick={() => setSelectedInvestor(inv)}>
+  <Eye className="mr-2 h-4 w-4" />View Details
+</DropdownMenuItem>
+<DropdownMenuItem onClick={() => openEdit(inv)}>  {/* ADD THIS */}
+  <Pencil className="mr-2 h-4 w-4" />Edit Investor
+</DropdownMenuItem>
   <DropdownMenuItem onClick={() => {
     setCurrentInvestor(inv);
     setShowWithdraw(true);
@@ -535,6 +592,79 @@ const printReceipt = (transaction: any, investorName: string) => {
           </div>
         </DialogContent>
       </Dialog>
+      {/* Edit Investor Dialog */}
+      <Dialog open={showEdit} onOpenChange={setShowEdit}>
+        <DialogContent className="sm:max-w-md max-h-[90vh] flex flex-col">
+          <DialogHeader>
+            <DialogTitle>Edit Investor</DialogTitle>
+          </DialogHeader>
+          {editingInvestor && (
+            <>
+              <div className="space-y-4 overflow-y-auto flex-1 pr-2">
+                <div className="space-y-2">
+                  <Label>Full Name *</Label>
+                  <Input value={editName} onChange={(e) => setEditName(e.target.value)} placeholder="e.g. Ali Hassan" />
+                </div>
+                <div className="grid grid-cols-2 gap-3">
+                  <div className="space-y-2">
+                    <Label>Phone</Label>
+                    <Input value={editPhone} onChange={(e) => setEditPhone(e.target.value)} placeholder="+92 300 1234567" />
+                  </div>
+                  <div className="space-y-2">
+                    <Label>Email</Label>
+                    <Input value={editEmail} onChange={(e) => setEditEmail(e.target.value)} placeholder="ali@email.com" />
+                  </div>
+                </div>
+                <div className="space-y-2">
+                  <Label>Investment Amount (PKR) *</Label>
+                  <Input type="number" value={editAmount} onChange={(e) => setEditAmount(e.target.value)} placeholder="e.g. 500000" />
+                </div>
+                <div className="space-y-2">
+                  <Label>Status</Label>
+                  <Select value={editStatus} onValueChange={(v: "active" | "inactive") => setEditStatus(v)}>
+                    <SelectTrigger><SelectValue /></SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="active">Active</SelectItem>
+                      <SelectItem value="inactive">Inactive</SelectItem>
+                    </SelectContent>
+                  </Select>
+                </div>
+                <div className="space-y-2">
+                  <Label>Notes</Label>
+                  <Textarea value={editNotes} onChange={(e) => setEditNotes(e.target.value)} placeholder="Optional notes..." rows={2} />
+                </div>
+                <div className="space-y-2">
+                  <Label>Receipt</Label>
+                  <Input
+                    type="file"
+                    accept="image/*"
+                    onChange={handleEditFileChange}
+                    className="cursor-pointer"
+                  />
+                  {editReceipt && (
+                    <div className="mt-2 relative w-fit">
+                      <img src={editReceipt} alt="Receipt preview" className="h-20 w-20 object-cover rounded border" />
+                      <Button
+                        size="icon"
+                        variant="destructive"
+                        className="absolute -top-2 -right-2 h-5 w-5"
+                        onClick={() => setEditReceipt("")}
+                      >
+                        <Trash2 className="h-3 w-3" />
+                      </Button>
+                    </div>
+                  )}
+                </div>
+              </div>
+              <div className="flex gap-2 justify-end pt-4 border-t">
+                <Button variant="outline" onClick={() => { setShowEdit(false); setEditingInvestor(null); }}>Cancel</Button>
+                <Button onClick={handleEdit}>Save Changes</Button>
+              </div>
+            </>
+          )}
+        </DialogContent>
+      </Dialog>
+
 
       {/* Reinvest Profit Dialog */}
       <Dialog open={showReinvest} onOpenChange={setShowReinvest}>
