@@ -1220,59 +1220,58 @@ const printReceipt = (transaction: any, investorName: string) => {
                   </CardContent>
                 </Card>
               </div>
-              {(() => {
+{(() => {
   const ds = getInvestorDaysStatus(selectedInvestor);
   return (
     <>
       <Separator />
       <div className="bg-muted/50 rounded-lg p-3">
-        <p className="text-xs font-semibold text-muted-foreground mb-2">Profit Cycle Status</p>
-        <div className="grid grid-cols-3 gap-3 text-center">
+        <p className="text-xs font-semibold text-muted-foreground mb-2">Profit Status</p>
+        <div className="flex items-center justify-between">
           <div>
-            <p className="text-lg font-bold">{ds.daysSinceJoining}</p>
-            <p className="text-[10px] text-muted-foreground">Days Since Joining</p>
-          </div>
-          <div>
-            <p className="text-lg font-bold text-emerald-500">{ds.cyclesCompleted}</p>
-            <p className="text-[10px] text-muted-foreground">Cycles Completed</p>
-          </div>
-          <div>
-            <p className={`text-lg font-bold ${ds.profitUnlocked ? 'text-emerald-500' : 'text-amber-500'}`}>
-              {ds.profitUnlocked ? 'Active' : `${ds.daysRemaining}d`}
+            <p className="text-sm font-medium">
+              {ds.profitUnlocked ? 'Profit is Active' : `Activates in ${ds.daysRemaining} day(s)`}
             </p>
-            <p className="text-[10px] text-muted-foreground">{ds.profitUnlocked ? 'Profit Status' : 'Until Profit'}</p>
+            <p className="text-xs text-muted-foreground">Profit Date: {ds.profitDate}</p>
           </div>
+          <Badge className={ds.profitUnlocked ? 'bg-emerald-500 text-white' : ''} variant={ds.profitUnlocked ? 'default' : 'secondary'}>
+            {ds.profitUnlocked ? 'Active' : 'Pending'}
+          </Badge>
         </div>
         {!ds.profitUnlocked && (
-          <div className="mt-2">
+          <div className="mt-3">
             <div className="w-full bg-muted rounded-full h-2">
-              <div 
-                className="bg-primary h-2 rounded-full transition-all" 
-                style={{ width: `${(ds.daysInCurrentCycle / ds.cycleDays) * 100}%` }}
+              <div
+                className="bg-primary h-2 rounded-full transition-all"
+                style={{ width: `${Math.min(100, Math.max(0, 100 - (ds.daysRemaining / 30) * 100))}%` }}
               />
             </div>
-            <p className="text-[10px] text-muted-foreground mt-1 text-center">
-              Day {ds.daysInCurrentCycle} of {ds.cycleDays}
-            </p>
           </div>
         )}
       </div>
     </>
   );
 })()}
-           {selectedInvestor.receipt && (
-                <>
-                  <Separator />
-                  <div>
-                    <p className="text-xs text-muted-foreground mb-2 font-semibold">Receipt</p>
-                    <img 
-                      src={selectedInvestor.receipt} 
-                      alt="Receipt" 
-                      className="max-w-full h-auto rounded border max-h-64 object-contain"
-                    />
-                  </div>
-                </>
-              )}
+       {selectedInvestor.receipt && (
+  <>
+    <Separator />
+    <div>
+      <p className="text-xs text-muted-foreground mb-2 font-semibold">Receipt</p>
+      {selectedInvestor.receipt.startsWith('data:image') ? (
+        <>
+          <img src={selectedInvestor.receipt} alt="Receipt" className="max-w-full h-auto rounded border max-h-64 object-contain" />
+          <a href={selectedInvestor.receipt} download={`receipt-${selectedInvestor.name}.png`} className="mt-2 inline-block">
+            <Button variant="outline" size="sm" className="gap-1"><Download className="h-3 w-3" />Download Receipt</Button>
+          </a>
+        </>
+      ) : (
+        <a href={selectedInvestor.receipt} download={`receipt-${selectedInvestor.name}.pdf`}>
+          <Button variant="outline" size="sm" className="gap-1"><Download className="h-3 w-3" />Download Receipt</Button>
+        </a>
+      )}
+    </div>
+  </>
+)}
 
               {selectedInvestor.agreementFile && (
   <>
