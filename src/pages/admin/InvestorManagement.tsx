@@ -61,6 +61,29 @@ const [editAmount, setEditAmount] = useState("");
 const [editNotes, setEditNotes] = useState("");
 const [editStatus, setEditStatus] = useState<"active" | "inactive">("active");
 const [editReceipt, setEditReceipt] = useState<string>("");
+const [investorDate, setInvestorDate] = useState<Date>(new Date())
+const [agreementFile, setAgreementFile] = useState<string>("");
+const [editAgreementFile, setEditAgreementFile] = useState<string>("");
+
+const handleAgreementFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+  const file = e.target.files?.[0];
+  if (file) {
+    if (file.size > 5 * 1024 * 1024) { toast.error("File size should be less than 5MB"); return; }
+    const reader = new FileReader();
+    reader.onloadend = () => setAgreementFile(reader.result as string);
+    reader.readAsDataURL(file);
+  }
+};
+
+const handleEditAgreementFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+  const file = e.target.files?.[0];
+  if (file) {
+    if (file.size > 5 * 1024 * 1024) { toast.error("File size should be less than 5MB"); return; }
+    const reader = new FileReader();
+    reader.onloadend = () => setEditAgreementFile(reader.result as string);
+    reader.readAsDataURL(file);
+  }
+};
 
   const reload = () => setInvestors(getInvestors());
   useEffect(() => { reload(); }, []);
@@ -83,9 +106,10 @@ const [editReceipt, setEditReceipt] = useState<string>("");
 
 const resetForm = () => {
   setName(""); setPhone(""); setEmail(""); setAmount(""); setNotes(""); setStatus("active");
-  setReceipt(""); // ADD THIS LINE
+  setReceipt("");
+  setAgreementFile("");
+   setInvestorDate(new Date());
 };
-
 const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
   const file = e.target.files?.[0];
   if (file) {
@@ -106,13 +130,15 @@ const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     toast.error("Name and valid amount are required");
     return;
   }
-  addInvestor({
-    name, phone, email,
-    amount: Number(amount),
-    date: new Date().toISOString().split("T")[0],
-    status, notes,
-    receipt, // ADD THIS LINE
-  });
+addInvestor({
+  name, phone, email,
+  amount: Number(amount),
+  initialAmount: Number(amount),
+  date: format(investorDate, "yyyy-MM-dd"),
+  status, notes,
+  receipt,
+  agreementFile,
+});
   toast.success("Investor added successfully!");
   resetForm();
   setShowAdd(false);
@@ -568,23 +594,43 @@ const printReceipt = (transaction: any, investorName: string) => {
               </Select>
             </div>
             <div className="space-y-2">
+  <Label>Joining Date</Label>
+  <Popover>
+    <PopoverTrigger asChild>
+      <Button variant="outline" className={cn("w-full justify-start text-left font-normal")}>
+        <CalendarIcon className="mr-2 h-4 w-4" />
+        {format(investorDate, "PPP")}
+      </Button>
+    </PopoverTrigger>
+    <PopoverContent className="w-auto p-0" align="start">
+      <Calendar mode="single" selected={investorDate} onSelect={(d) => d && setInvestorDate(d)} initialFocus />
+    </PopoverContent>
+  </Popover>
+</div>
+            <div className="space-y-2">
               <Label>Notes</Label>
               <Textarea value={notes} onChange={(e) => setNotes(e.target.value)} placeholder="Optional notes..." rows={2} />
             </div>
-            <div className="space-y-2">
-              <Label>Receipt (Optional)</Label>
-              <Input 
-                type="file" 
-                accept="image/*" 
-                onChange={handleFileChange}
-                className="cursor-pointer"
-              />
-              {receipt && (
-                <div className="mt-2">
-                  <img src={receipt} alt="Receipt preview" className="h-20 w-20 object-cover rounded border" />
-                </div>
-              )}
-            </div>
+           <div className="grid grid-cols-2 gap-3">
+  <div className="space-y-2">
+    <Label>Receipt (Image/PDF)</Label>
+    <Input type="file" accept="image/*,.pdf" onChange={handleFileChange} className="cursor-pointer" />
+    {receipt && (
+      receipt.startsWith('data:image') 
+        ? <img src={receipt} alt="Receipt" className="h-20 w-20 object-cover rounded border mt-1" />
+        : <p className="text-xs text-emerald-500 mt-1">✓ PDF uploaded</p>
+    )}
+  </div>
+  <div className="space-y-2">
+    <Label>Agreement (Image/PDF)</Label>
+    <Input type="file" accept="image/*,.pdf" onChange={handleAgreementFileChange} className="cursor-pointer" />
+    {agreementFile && (
+      agreementFile.startsWith('data:image')
+        ? <img src={agreementFile} alt="Agreement" className="h-20 w-20 object-cover rounded border mt-1" />
+        : <p className="text-xs text-emerald-500 mt-1">✓ PDF uploaded</p>
+    )}
+  </div>
+</div>
           </div>
           <div className="flex gap-2 justify-end pt-4 border-t">
             <Button variant="outline" onClick={() => { resetForm(); setShowAdd(false); }}>Cancel</Button>

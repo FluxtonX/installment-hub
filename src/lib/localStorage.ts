@@ -11,6 +11,7 @@ export interface Investor {
   status: "active" | "inactive";
   notes: string;
     receipt?: string;
+    agreementFile?: string;
 }
 
 export interface InvestorTransaction {
