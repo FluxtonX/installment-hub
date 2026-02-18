@@ -11,7 +11,9 @@ export interface Investor {
   status: "active" | "inactive";
   notes: string;
     receipt?: string;
+
     agreementFile?: string;
+profitDate?: string;
 }
 
 export interface InvestorTransaction {
@@ -149,6 +151,8 @@ export const decreaseInvestment = (investorId: string, amount: number, notes?: s
 };
 
 
+
+
 export const hasFullWithdrawalInMonth = (investorId: string, month: string): boolean => {
   const transactions = getTransactionsForInvestor(investorId);
   const [year, monthNum] = month.split('-');
@@ -179,14 +183,13 @@ export const withdrawProfit = (
   notes?: string, 
   receipt?: string
 ) => {
+  // If full withdrawal, reset profit date to today so cycle restarts
+  if (withdrawType === "full") {
+    updateInvestor(investorId, { profitDate: date });
+  }
+  
   addTransaction({
-    investorId,
-    type: "withdraw",
-    amount,
-    date,
-    notes,
-    receipt,
-    withdrawType,
+    investorId, type: "withdraw", amount, date, notes, receipt, withdrawType,
   });
 };
 
@@ -360,22 +363,27 @@ export function getInvestorEarnedProfit(investorId: string): number {
   const investor = investors.find(i => i.id === investorId);
   if (!investor) return 0;
 
-  return purchases.reduce((sum, p) => {
+  const grossProfit = purchases.reduce((sum, p) => {
     const investorProfit = getInvestorProfitForPurchase(p);
     if (p.investorId === investorId) {
-      // Directly assigned: full investor share
       return sum + investorProfit;
     }
     if (p.investorId === "auto" || !p.investorId) {
-      // Proportional share based on investment amount
       if (totalActiveInvestment === 0) return sum;
       const share = investor.amount / totalActiveInvestment;
       return sum + Math.round(investorProfit * share);
     }
     return sum;
   }, 0);
-}
 
+  // Subtract withdrawals and reinvestments
+  const transactions = getTransactions();
+  const deducted = transactions
+    .filter(t => t.investorId === investorId && (t.type === 'withdraw' || t.type === 'reinvest'))
+    .reduce((sum, t) => sum + t.amount, 0);
+
+  return Math.max(0, grossProfit - deducted);
+}
 // Get capital deployed for a specific investor
 export function getInvestorCapitalDeployed(investorId: string): number {
   const purchases = getPurchases().filter(p => p.status !== "completed");

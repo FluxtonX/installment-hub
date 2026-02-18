@@ -64,6 +64,13 @@ const [editReceipt, setEditReceipt] = useState<string>("");
 const [investorDate, setInvestorDate] = useState<Date>(new Date())
 const [agreementFile, setAgreementFile] = useState<string>("");
 const [editAgreementFile, setEditAgreementFile] = useState<string>("");
+const [editProfitCycleDays, setEditProfitCycleDays] = useState<number>(30);
+const [editProfitDate, setEditProfitDate] = useState<string>("");
+const [profitDate, setProfitDate] = useState<Date>(() => {
+  const d = new Date();
+  d.setDate(d.getDate() + 30);
+  return d;
+});
 
 const handleAgreementFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
   const file = e.target.files?.[0];
@@ -97,6 +104,27 @@ const handleEditAgreementFileChange = (e: React.ChangeEvent<HTMLInputElement>) =
     return withdrawals[0] || null;
   };
 
+const getInvestorDaysStatus = (inv: Investor | null) => {
+  if (!inv) return { profitUnlocked: false, daysRemaining: 30, profitDate: "" };
+
+  const today = new Date();
+  today.setHours(0, 0, 0, 0);
+
+  if (!inv.profitDate) {
+    const joinDate = new Date(inv.date);
+    const profitStart = new Date(joinDate);
+    profitStart.setDate(profitStart.getDate() + 30);
+    const daysRemaining = Math.ceil((profitStart.getTime() - today.getTime()) / (1000 * 60 * 60 * 24));
+    const profitUnlocked = today >= profitStart;
+    return { profitUnlocked, daysRemaining: Math.max(0, daysRemaining), profitDate: profitStart.toISOString().split('T')[0] };
+  }
+
+  const profitDate = new Date(inv.profitDate);
+  profitDate.setHours(0, 0, 0, 0);
+  const daysRemaining = Math.ceil((profitDate.getTime() - today.getTime()) / (1000 * 60 * 60 * 24));
+  const profitUnlocked = today >= profitDate;
+  return { profitUnlocked, daysRemaining: Math.max(0, daysRemaining), profitDate: inv.profitDate };
+};
   const filtered = investors.filter(
     (i) => i.name.toLowerCase().includes(search.toLowerCase()) || i.email.toLowerCase().includes(search.toLowerCase())
   );
@@ -106,9 +134,9 @@ const handleEditAgreementFileChange = (e: React.ChangeEvent<HTMLInputElement>) =
 
 const resetForm = () => {
   setName(""); setPhone(""); setEmail(""); setAmount(""); setNotes(""); setStatus("active");
-  setReceipt("");
-  setAgreementFile("");
-   setInvestorDate(new Date());
+  setReceipt(""); setAgreementFile(); setInvestorDate(new Date());
+  const d = new Date(); d.setDate(d.getDate() + 30);
+  setProfitDate(d);
 };
 const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
   const file = e.target.files?.[0];
@@ -135,9 +163,8 @@ addInvestor({
   amount: Number(amount),
   initialAmount: Number(amount),
   date: format(investorDate, "yyyy-MM-dd"),
-  status, notes,
-  receipt,
-  agreementFile,
+  profitDate: format(profitDate, "yyyy-MM-dd"),
+  status, notes, receipt, agreementFile,
 });
   toast.success("Investor added successfully!");
   resetForm();
@@ -166,6 +193,8 @@ addInvestor({
   setEditNotes(inv.notes);
   setEditStatus(inv.status);
   setEditReceipt(inv.receipt || "");
+    setEditAgreementFile(inv.agreementFile || "");
+setEditProfitDate(inv.profitDate || "");
   setShowEdit(true);
 };
 
@@ -187,15 +216,12 @@ const handleEdit = () => {
     toast.error("Name and valid amount are required");
     return;
   }
-  updateInvestor(editingInvestor.id, {
-    name: editName,
-    phone: editPhone,
-    email: editEmail,
-    amount: Number(editAmount),
-    notes: editNotes,
-    status: editStatus,
-    receipt: editReceipt,
-  });
+updateInvestor(editingInvestor.id, {
+  name: editName, phone: editPhone, email: editEmail,
+  amount: Number(editAmount), notes: editNotes, status: editStatus,
+  receipt: editReceipt, agreementFile: editAgreementFile,
+  profitDate: editProfitDate, // replaces profitCycleDays
+});
   toast.success("Investor updated successfully!");
   setShowEdit(false);
   setEditingInvestor(null);
@@ -458,8 +484,11 @@ const printReceipt = (transaction: any, investorName: string) => {
                   <TableHead>Phone</TableHead>
                   <TableHead>Amount</TableHead>
                   <TableHead>Date</TableHead>
+                  <TableHead>Profit Status</TableHead>
+
                   <TableHead>Status</TableHead>
-                  <TableHead>Receipt</TableHead> {/* ADD THIS */}
+                <TableHead>Receipt</TableHead>
+<TableHead>Agreement</TableHead> {/* ADD THIS */}
                       <TableHead>Last Withdrawal</TableHead> {/* ADD THIS */}
                   <TableHead className="w-12"></TableHead>
                 </TableRow>
@@ -476,12 +505,54 @@ const printReceipt = (transaction: any, investorName: string) => {
                     <TableCell className="text-muted-foreground">{inv.phone}</TableCell>
                     <TableCell className="font-semibold text-emerald-500">{formatPKR(inv.amount)}</TableCell>
                     <TableCell className="text-muted-foreground">{inv.date}</TableCell>
+<TableCell>
+  {(() => {
+    const ds = getInvestorDaysStatus(inv);
+    return (
+      <div>
+        <Badge className={ds.profitUnlocked ? 'bg-emerald-500 text-white text-[10px]' : 'text-[10px]'} variant={ds.profitUnlocked ? 'default' : 'secondary'}>
+          {ds.profitUnlocked ? 'Active' : 'Pending'}
+        </Badge>
+        <p className="text-[10px] text-muted-foreground mt-0.5">{ds.profitDate}</p>
+      </div>
+    );
+  })()}
+</TableCell>
                     <TableCell>
   <Badge variant={inv.status === "active" ? "default" : "secondary"}>{inv.status}</Badge>
 </TableCell>
-<TableCell> {/* ADD THIS CELL */}
+<TableCell>
   {inv.receipt ? (
-    <img src={inv.receipt} alt="Receipt" className="h-8 w-8 object-cover rounded border" />
+    <a
+      href={inv.receipt}
+      download={`receipt-${inv.name}.${inv.receipt.startsWith('data:image') ? 'png' : 'pdf'}`}
+    >
+      <Button variant="outline" size="sm" className="h-7 text-xs gap-1">
+        <Download className="h-3 w-3" />
+        Receipt
+      </Button>
+    </a>
+  ) : (
+    <span className="text-xs text-muted-foreground">—</span>
+  )}
+</TableCell>
+<TableCell>
+  {inv.agreementFile ? (
+    inv.agreementFile.startsWith('data:image') ? (
+      <a href={inv.agreementFile} download={`agreement-${inv.name}.png`}>
+        <Button variant="outline" size="sm" className="h-7 text-xs gap-1">
+          <Download className="h-3 w-3" />
+          Agreement
+        </Button>
+      </a>
+  ) : (
+      <a href={inv.agreementFile} download={`agreement-${inv.name}.pdf`}>
+        <Button variant="outline" size="sm" className="h-7 text-xs gap-1">
+          <Download className="h-3 w-3" />
+          Agreement
+        </Button>
+      </a>
+    )
   ) : (
     <span className="text-xs text-muted-foreground">—</span>
   )}
@@ -607,6 +678,22 @@ const printReceipt = (transaction: any, investorName: string) => {
     </PopoverContent>
   </Popover>
 </div>
+
+<div className="space-y-2">
+  <Label>Profit Start Date</Label>
+  <Popover>
+    <PopoverTrigger asChild>
+      <Button variant="outline" className={cn("w-full justify-start text-left font-normal")}>
+        <CalendarIcon className="mr-2 h-4 w-4" />
+        {format(profitDate, "PPP")}
+      </Button>
+    </PopoverTrigger>
+    <PopoverContent className="w-auto p-0" align="start">
+      <Calendar mode="single" selected={profitDate} onSelect={(d) => d && setProfitDate(d)} initialFocus />
+    </PopoverContent>
+  </Popover>
+  <p className="text-xs text-muted-foreground">Profit activates on this date (default: 30 days from today)</p>
+</div>
             <div className="space-y-2">
               <Label>Notes</Label>
               <Textarea value={notes} onChange={(e) => setNotes(e.target.value)} placeholder="Optional notes..." rows={2} />
@@ -621,15 +708,27 @@ const printReceipt = (transaction: any, investorName: string) => {
         : <p className="text-xs text-emerald-500 mt-1">✓ PDF uploaded</p>
     )}
   </div>
-  <div className="space-y-2">
-    <Label>Agreement (Image/PDF)</Label>
-    <Input type="file" accept="image/*,.pdf" onChange={handleAgreementFileChange} className="cursor-pointer" />
-    {agreementFile && (
-      agreementFile.startsWith('data:image')
-        ? <img src={agreementFile} alt="Agreement" className="h-20 w-20 object-cover rounded border mt-1" />
-        : <p className="text-xs text-emerald-500 mt-1">✓ PDF uploaded</p>
-    )}
-  </div>
+<div className="space-y-2">
+  <Label>Agreement (Image/PDF)</Label>
+  <Input
+    type="file"
+    accept="image/*,.pdf"
+    onChange={handleAgreementFileChange}
+    className="cursor-pointer"
+  />
+  {agreementFile && (
+    <div className="mt-2 relative w-fit">
+      {agreementFile.startsWith('data:image')
+        ? <img src={agreementFile} alt="Agreement" className="h-20 w-20 object-cover rounded border" />
+        : <p className="text-xs text-emerald-500">✓ PDF uploaded</p>
+      }
+      <Button size="icon" variant="destructive" className="absolute -top-2 -right-2 h-5 w-5"
+        onClick={() => setAgreementFile("")}>
+        <Trash2 className="h-3 w-3" />
+      </Button>
+    </div>
+  )}
+</div>
 </div>
           </div>
           <div className="flex gap-2 justify-end pt-4 border-t">
@@ -675,32 +774,80 @@ const printReceipt = (transaction: any, investorName: string) => {
                     </SelectContent>
                   </Select>
                 </div>
+
+<div className="space-y-2">
+  <Label>Profit Start Date</Label>
+  <Popover>
+    <PopoverTrigger asChild>
+      <Button variant="outline" className={cn("w-full justify-start text-left font-normal")}>
+        <CalendarIcon className="mr-2 h-4 w-4" />
+        {editProfitDate ? format(new Date(editProfitDate), "PPP") : "Pick a date"}
+      </Button>
+    </PopoverTrigger>
+    <PopoverContent className="w-auto p-0" align="start">
+      <Calendar
+        mode="single"
+        selected={editProfitDate ? new Date(editProfitDate) : undefined}
+        onSelect={(d) => d && setEditProfitDate(format(d, "yyyy-MM-dd"))}
+        initialFocus
+      />
+    </PopoverContent>
+  </Popover>
+  <p className="text-xs text-muted-foreground">Change when profit activates for this investor</p>
+</div>
                 <div className="space-y-2">
                   <Label>Notes</Label>
                   <Textarea value={editNotes} onChange={(e) => setEditNotes(e.target.value)} placeholder="Optional notes..." rows={2} />
                 </div>
-                <div className="space-y-2">
-                  <Label>Receipt</Label>
-                  <Input
-                    type="file"
-                    accept="image/*"
-                    onChange={handleEditFileChange}
-                    className="cursor-pointer"
-                  />
-                  {editReceipt && (
-                    <div className="mt-2 relative w-fit">
-                      <img src={editReceipt} alt="Receipt preview" className="h-20 w-20 object-cover rounded border" />
-                      <Button
-                        size="icon"
-                        variant="destructive"
-                        className="absolute -top-2 -right-2 h-5 w-5"
-                        onClick={() => setEditReceipt("")}
-                      >
-                        <Trash2 className="h-3 w-3" />
-                      </Button>
-                    </div>
-                  )}
-                </div>
+            <div className="space-y-2">
+  <Label>Receipt</Label>
+  <Input
+    type="file"
+    accept="image/*"
+    onChange={handleEditFileChange}
+    className="cursor-pointer"
+  />
+  {editReceipt && (
+    <div className="mt-2 relative w-fit">
+      <img src={editReceipt} alt="Receipt preview" className="h-20 w-20 object-cover rounded border" />
+      <Button
+        size="icon"
+        variant="destructive"
+        className="absolute -top-2 -right-2 h-5 w-5"
+        onClick={() => setEditReceipt("")}
+      >
+        <Trash2 className="h-3 w-3" />
+      </Button>
+    </div>
+  )}
+</div>
+
+{editAgreementFile && (
+  <div className="space-y-2">
+    <Label>Agreement (View Only)</Label>
+    <div className="flex items-center gap-2 p-2 bg-muted/50 rounded border">
+      {editAgreementFile.startsWith('data:image') ? (
+        <>
+          <img src={editAgreementFile} alt="Agreement" className="h-10 w-10 object-cover rounded" />
+          <a href={editAgreementFile} download={`agreement-${editName}.png`}>
+            <Button variant="outline" size="sm" className="gap-1 h-7 text-xs">
+              <Download className="h-3 w-3" />Download
+            </Button>
+          </a>
+        </>
+      ) : (
+        <>
+          <p className="text-xs text-muted-foreground flex-1">PDF Agreement attached</p>
+          <a href={editAgreementFile} target="_blank" rel="noopener noreferrer">
+            <Button variant="outline" size="sm" className="gap-1 h-7 text-xs">
+              <Eye className="h-3 w-3" />View PDF
+            </Button>
+          </a>
+        </>
+      )}
+    </div>
+  </div>
+)}
               </div>
               <div className="flex gap-2 justify-end pt-4 border-t">
                 <Button variant="outline" onClick={() => { setShowEdit(false); setEditingInvestor(null); }}>Cancel</Button>
@@ -1073,6 +1220,46 @@ const printReceipt = (transaction: any, investorName: string) => {
                   </CardContent>
                 </Card>
               </div>
+              {(() => {
+  const ds = getInvestorDaysStatus(selectedInvestor);
+  return (
+    <>
+      <Separator />
+      <div className="bg-muted/50 rounded-lg p-3">
+        <p className="text-xs font-semibold text-muted-foreground mb-2">Profit Cycle Status</p>
+        <div className="grid grid-cols-3 gap-3 text-center">
+          <div>
+            <p className="text-lg font-bold">{ds.daysSinceJoining}</p>
+            <p className="text-[10px] text-muted-foreground">Days Since Joining</p>
+          </div>
+          <div>
+            <p className="text-lg font-bold text-emerald-500">{ds.cyclesCompleted}</p>
+            <p className="text-[10px] text-muted-foreground">Cycles Completed</p>
+          </div>
+          <div>
+            <p className={`text-lg font-bold ${ds.profitUnlocked ? 'text-emerald-500' : 'text-amber-500'}`}>
+              {ds.profitUnlocked ? 'Active' : `${ds.daysRemaining}d`}
+            </p>
+            <p className="text-[10px] text-muted-foreground">{ds.profitUnlocked ? 'Profit Status' : 'Until Profit'}</p>
+          </div>
+        </div>
+        {!ds.profitUnlocked && (
+          <div className="mt-2">
+            <div className="w-full bg-muted rounded-full h-2">
+              <div 
+                className="bg-primary h-2 rounded-full transition-all" 
+                style={{ width: `${(ds.daysInCurrentCycle / ds.cycleDays) * 100}%` }}
+              />
+            </div>
+            <p className="text-[10px] text-muted-foreground mt-1 text-center">
+              Day {ds.daysInCurrentCycle} of {ds.cycleDays}
+            </p>
+          </div>
+        )}
+      </div>
+    </>
+  );
+})()}
            {selectedInvestor.receipt && (
                 <>
                   <Separator />
@@ -1086,6 +1273,27 @@ const printReceipt = (transaction: any, investorName: string) => {
                   </div>
                 </>
               )}
+
+              {selectedInvestor.agreementFile && (
+  <>
+    <Separator />
+    <div>
+      <p className="text-xs text-muted-foreground mb-2 font-semibold">Agreement</p>
+   {selectedInvestor.agreementFile.startsWith('data:image') ? (
+  <>
+    <img src={selectedInvestor.agreementFile} alt="Agreement" className="max-w-full h-auto rounded border max-h-64 object-contain" />
+    <a href={selectedInvestor.agreementFile} download={`agreement-${selectedInvestor.name}.png`} className="mt-2 inline-block">
+      <Button variant="outline" size="sm" className="gap-1"><Download className="h-3 w-3" />Download</Button>
+    </a>
+  </>
+) : (
+  <a href={selectedInvestor.agreementFile} download={`agreement-${selectedInvestor.name}.pdf`}>
+    <Button variant="outline" size="sm" className="gap-1"><Download className="h-3 w-3" />Download Agreement</Button>
+  </a>
+)}
+    </div>
+  </>
+)}
               {/* ADD TRANSACTION HISTORY */}
               {(() => {
                 const transactions = getTransactionsForInvestor(selectedInvestor.id);
