@@ -32,6 +32,11 @@ export interface EMIPurchase {
   customerName: string;
   customerPhone: string;
   customerEmail: string;
+  // In EMIPurchase interface, add:
+customerWhatsapp?: string;
+customerCnic?: string;
+customerAddress?: string;
+witnesses?: { name: string; cnic: string; address: string; phone: string; }[];
   itemName: string;
   itemCategory: string;
   costPrice: number;
@@ -50,6 +55,7 @@ export interface EMIPurchase {
     receipt?: string;
      agreementFile?: string;        // ADD
   installmentReceipts?: { date: string; amount: number; receipt?: string; type: "full" | "custom"; }[]; // ADD
+  
 }
 
 export interface PlatformSettings {
