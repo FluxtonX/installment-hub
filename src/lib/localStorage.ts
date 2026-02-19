@@ -514,6 +514,48 @@ export function getCurrentMonthProfit(): MonthlyProfit {
   };
 }
 
+// Get profit from PAID installments for a specific month
+export function getPaidInstallmentProfitByMonth(month: string): MonthlyProfit {
+  const purchases = getPurchases();
+  let totalProfit = 0;
+  let investorProfit = 0;
+  let platformProfit = 0;
+  let purchaseCount = 0;
+
+  purchases.forEach(p => {
+    const profitPerInstallment = (p.sellingPrice - (p.costPrice - p.advancePayment)) / p.installmentMonths;
+    
+    // Count installment receipts paid in this month
+    const paidThisMonth = (p.installmentReceipts || []).filter(r => 
+      r.type === "full" && r.date.startsWith(month)
+    ).length;
+
+    if (paidThisMonth > 0) {
+      const monthProfit = profitPerInstallment * paidThisMonth;
+      const invShare = Math.round(monthProfit * (p.investorProfitPercent || 50) / 100);
+      const platShare = monthProfit - invShare;
+      totalProfit += monthProfit;
+      investorProfit += invShare;
+      platformProfit += platShare;
+      purchaseCount += 1;
+    }
+  });
+
+  return { month, totalProfit: Math.round(totalProfit), investorProfit: Math.round(investorProfit), platformProfit: Math.round(platformProfit), purchaseCount };
+}
+
+// Get paid installment profits for last N months
+export function getPaidInstallmentProfits(months: number = 6): MonthlyProfit[] {
+  const result: MonthlyProfit[] = [];
+  const now = new Date();
+  for (let i = 0; i < months; i++) {
+    const d = new Date(now.getFullYear(), now.getMonth() - i, 1);
+    const month = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
+    result.push(getPaidInstallmentProfitByMonth(month));
+  }
+  return result.filter(m => m.purchaseCount > 0 || m.month === now.toISOString().substring(0, 7));
+}
+
 // Format month for display
 export function formatMonth(month: string): string {
   const [year, monthNum] = month.split('-');
