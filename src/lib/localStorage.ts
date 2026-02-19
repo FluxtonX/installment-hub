@@ -48,6 +48,8 @@ export interface EMIPurchase {
   date: string;
   status: "active" | "completed" | "overdue";
     receipt?: string;
+     agreementFile?: string;        // ADD
+  installmentReceipts?: { date: string; amount: number; receipt?: string; type: "full" | "custom"; }[]; // ADD
 }
 
 export interface PlatformSettings {
@@ -290,11 +292,12 @@ export function saveSettings(settings: PlatformSettings) {
 }
 
 // Calculations
-export function calculateSellingPrice(costPrice: number, markupType: "percentage" | "fixed", markupValue: number): number {
+export function calculateSellingPrice(costPrice: number, markupType: "percentage" | "fixed", markupValue: number, advancePayment: number = 0): number {
+  const base = costPrice - advancePayment;
   if (markupType === "percentage") {
-    return Math.round(costPrice * (1 + markupValue / 100));
+    return Math.round(base * (1 + markupValue / 100));
   }
-  return costPrice + markupValue;
+  return base + markupValue;
 }
 
 export function calculateMonthlyInstallment(remainingAmount: number, months: number): number {
@@ -319,12 +322,12 @@ export function getAvailablePool(): number {
 
 // Profit calculations
 export function getTotalProfit(): number {
-  return getPurchases().reduce((sum, p) => sum + (p.sellingPrice - p.costPrice), 0);
+  return getPurchases().reduce((sum, p) => sum + (p.sellingPrice - (p.costPrice - p.advancePayment)), 0);
 }
 
 export function getTotalInvestorProfit(): number {
   return getPurchases().reduce((sum, p) => {
-    const profit = p.sellingPrice - p.costPrice;
+    const profit = p.sellingPrice - (p.costPrice - p.advancePayment);
     return sum + Math.round(profit * (p.investorProfitPercent || 50) / 100);
   }, 0);
 }
@@ -334,10 +337,9 @@ export function getTotalPlatformProfit(): number {
 }
 
 export function getInvestorProfitForPurchase(purchase: EMIPurchase): number {
-  const profit = purchase.sellingPrice - purchase.costPrice;
+  const profit = purchase.sellingPrice - (purchase.costPrice - purchase.advancePayment);
   return Math.round(profit * (purchase.investorProfitPercent || 50) / 100);
 }
-
 // Get purchases linked to a specific investor (directly or via auto-assign)
 export function getPurchasesForInvestor(investorId: string): EMIPurchase[] {
   const purchases = getPurchases();
@@ -432,7 +434,7 @@ export function getMonthlyProfits(months: number = 6): MonthlyProfit[] {
     }
 
     const data = monthMap.get(month)!;
-    const profit = p.sellingPrice - p.costPrice;
+const profit = p.sellingPrice - (p.costPrice - p.advancePayment);
     const investorShare = Math.round(profit * (p.investorProfitPercent || 50) / 100);
     const platformShare = profit - investorShare;
 

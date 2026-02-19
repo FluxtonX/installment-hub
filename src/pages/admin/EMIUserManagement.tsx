@@ -20,6 +20,12 @@ import {
   getInvestorProfitForPurchase, getInvestors,
 } from "@/lib/localStorage";
 
+import { format } from "date-fns";
+import { cn } from "@/lib/utils";
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+import { Calendar as CalendarPicker } from "@/components/ui/calendar";
+import { Calendar as CalendarIcon } from "lucide-react";
+
 const EMIUserManagement = () => {
   const [search, setSearch] = useState("");
   const [purchases, setPurchases] = useState<EMIPurchase[]>([]);
@@ -55,6 +61,15 @@ const [editInstallmentMonths, setEditInstallmentMonths] = useState("");
 const [editInvestorProfitPercent, setEditInvestorProfitPercent] = useState("");
 const [editInvestorId, setEditInvestorId] = useState("auto");
 const [editReceipt, setEditReceipt] = useState<string>("");
+const [agreementFile, setAgreementFile] = useState<string>("");
+const [editAgreementFile, setEditAgreementFile] = useState<string>("");
+const [purchaseDate, setPurchaseDate] = useState<Date>(new Date());
+const [showPayDialog, setShowPayDialog] = useState(false);
+const [payingPurchase, setPayingPurchase] = useState<EMIPurchase | null>(null);
+const [payAmount, setPayAmount] = useState("");
+const [payType, setPayType] = useState<"full" | "custom">("full");
+const [payReceipt, setPayReceipt] = useState("");
+const [payDate, setPayDate] = useState<Date>(new Date());
 
   const reload = () => setPurchases(getPurchases());
   useEffect(() => { reload(); }, []);
@@ -79,17 +94,17 @@ const [editReceipt, setEditReceipt] = useState<string>("");
   const allInvestors = getInvestors().filter(i => i.status === "active");
 
   // Auto-calculations
-  const cost = Number(costPrice) || 0;
-  const markup = Number(markupValue) || (markupType === "percentage" ? settings.defaultMarkupPercentage : settings.defaultMarkupFixed);
-  const sellingPrice = calculateSellingPrice(cost, markupType, markup);
-  const advance = Number(advancePayment) || 0;
-  const profitPercent = Number(investorProfitPercent) || settings.defaultInvestorProfitPercent;
-  const profit = sellingPrice - cost;
-  const investorShare = Math.round(profit * profitPercent / 100);
-  const platformShare = profit - investorShare;
-  const remaining = sellingPrice - advance;
-  const months = Number(installmentMonths) || 1;
-  const monthlyEMI = calculateMonthlyInstallment(remaining, months);
+const cost = Number(costPrice) || 0;
+const advance = Number(advancePayment) || 0;
+const markup = Number(markupValue) || (markupType === "percentage" ? settings.defaultMarkupPercentage : settings.defaultMarkupFixed);
+const sellingPrice = calculateSellingPrice(cost, markupType, markup, advance);
+const profitPercent = Number(investorProfitPercent) || settings.defaultInvestorProfitPercent;
+const profit = sellingPrice - (cost - advance); // markup amount only
+const investorShare = Math.round(profit * profitPercent / 100);
+const platformShare = profit - investorShare;
+const remaining = sellingPrice; // selling price IS the remaining (after advance already subtracted in calc)
+const months = Number(installmentMonths) || 1;
+const monthlyEMI = calculateMonthlyInstallment(remaining, months);
 
   const filtered = purchases.filter(
     (p) => p.customerName.toLowerCase().includes(search.toLowerCase()) || p.itemName.toLowerCase().includes(search.toLowerCase())
@@ -100,40 +115,42 @@ const resetForm = () => {
   setItemName(""); setItemCategory("mobile"); setCostPrice("");
   setMarkupType("percentage"); setMarkupValue(""); setAdvancePayment(""); setInstallmentMonths("");
   setInvestorProfitPercent(""); setSelectedInvestorId("auto");
-  setReceipt(""); // ADD THIS LINE
+  setReceipt(""); setAgreementFile(""); setPurchaseDate(new Date());
 };
 
-  const handleAdd = () => {
-    if (!customerName || !itemName || cost <= 0) {
-      toast.error("Customer name, item name, and valid cost price are required");
-      return;
-    }
-    if (cost > availablePool) {
-      toast.error("Cost price exceeds available investment pool!");
-      return;
-    }
-    addPurchase({
-      customerName, customerPhone, customerEmail,
-      itemName, itemCategory,
-      costPrice: cost,
-      markupType, markupValue: markup,
-      sellingPrice,
-      advancePayment: advance,
-      remainingAmount: remaining,
-      installmentMonths: months,
-      monthlyInstallment: monthlyEMI,
-      paidInstallments: 0,
-      investorProfitPercent: profitPercent,
-      investorId: selectedInvestorId,
-      date: new Date().toISOString().split("T")[0],
-      status: "active",
-       receipt,
-    });
-    toast.success("EMI purchase added successfully!");
-    resetForm();
-    setShowAdd(false);
-    reload();
-  };
+const handleAdd = () => {
+  if (!customerName || !itemName || cost <= 0) {
+    toast.error("Customer name, item name, and valid cost price are required");
+    return;
+  }
+  if (cost > availablePool) {
+    toast.error("Cost price exceeds available investment pool!");
+    return;
+  }
+  addPurchase({
+    customerName, customerPhone, customerEmail,
+    itemName, itemCategory,
+    costPrice: cost,
+    markupType, markupValue: markup,
+    sellingPrice,
+    advancePayment: advance,
+    remainingAmount: sellingPrice, // remaining = selling price (advance already baked in)
+    installmentMonths: months,
+    monthlyInstallment: monthlyEMI,
+    paidInstallments: 0,
+    investorProfitPercent: profitPercent,
+    investorId: selectedInvestorId,
+    date: format(purchaseDate, "yyyy-MM-dd"),
+    status: "active",
+    receipt,
+    agreementFile,
+    installmentReceipts: [],
+  });
+  toast.success("EMI purchase added successfully!");
+  resetForm();
+  setShowAdd(false);
+  reload();
+};
 
   const handleDelete = (id: string) => {
     deletePurchase(id);
@@ -141,18 +158,47 @@ const resetForm = () => {
     reload();
   };
 
-  const handleMarkPaid = (purchase: EMIPurchase) => {
-    if (purchase.paidInstallments >= purchase.installmentMonths) return;
-    const newPaid = purchase.paidInstallments + 1;
-    const newRemaining = purchase.sellingPrice - purchase.advancePayment - (purchase.monthlyInstallment * newPaid);
-    updatePurchase(purchase.id, {
-      paidInstallments: newPaid,
-      remainingAmount: Math.max(0, newRemaining),
-      status: newPaid >= purchase.installmentMonths ? "completed" : "active",
-    });
-    toast.success("Installment marked as paid");
-    reload();
-  };
+const openPayDialog = (purchase: EMIPurchase) => {
+  setPayingPurchase(purchase);
+  setPayAmount(String(purchase.monthlyInstallment));
+  setPayType("full");
+  setPayReceipt("");
+  setPayDate(new Date());
+  setShowPayDialog(true);
+};
+
+const handleMarkPaid = () => {
+  if (!payingPurchase) return;
+  const amount = Number(payAmount);
+  if (!amount || amount <= 0) { toast.error("Valid amount is required"); return; }
+
+  const isFullInstallment = amount >= payingPurchase.monthlyInstallment;
+  const newPaid = isFullInstallment ? payingPurchase.paidInstallments + 1 : payingPurchase.paidInstallments;
+  const newRemaining = Math.max(0, payingPurchase.remainingAmount - amount);
+  const isDue = !isFullInstallment;
+
+  const newReceipts = [
+    ...(payingPurchase.installmentReceipts || []),
+    {
+      date: format(payDate, "yyyy-MM-dd"),
+      amount,
+      receipt: payReceipt || undefined,
+      type: isDue ? "custom" as const : "full" as const,
+    }
+  ];
+
+  updatePurchase(payingPurchase.id, {
+    paidInstallments: newPaid,
+    remainingAmount: newRemaining,
+    status: newRemaining <= 0 ? "completed" : isDue ? "overdue" : "active",
+    installmentReceipts: newReceipts,
+  });
+
+  toast.success(isDue ? "Partial payment recorded (marked as due)" : "Installment marked as paid!");
+  setShowPayDialog(false);
+  setPayingPurchase(null);
+  reload();
+};
 
   const openEdit = (p: EMIPurchase) => {
   setEditingPurchase(p);
@@ -185,20 +231,42 @@ const handleEditFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
   }
 };
 
+const handleAgreementFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+  const file = e.target.files?.[0];
+  if (file) {
+    if (file.size > 5 * 1024 * 1024) { toast.error("File size should be less than 5MB"); return; }
+    const reader = new FileReader();
+    reader.onloadend = () => setAgreementFile(reader.result as string);
+    reader.readAsDataURL(file);
+  }
+};
+
+const handlePayReceiptChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+  const file = e.target.files?.[0];
+  if (file) {
+    if (file.size > 5 * 1024 * 1024) { toast.error("File size should be less than 5MB"); return; }
+    const reader = new FileReader();
+    reader.onloadend = () => setPayReceipt(reader.result as string);
+    reader.readAsDataURL(file);
+  }
+};
+
 const handleEdit = () => {
   if (!editingPurchase || !editCustomerName || !editItemName || Number(editCostPrice) <= 0) {
     toast.error("Customer name, item name, and valid cost price are required");
     return;
   }
 
-  const editCost = Number(editCostPrice);
-  const editMarkup = Number(editMarkupValue);
-  const editSelling = calculateSellingPrice(editCost, editMarkupType, editMarkup);
-  const editAdvance = Number(editAdvancePayment);
-  const editMonths = Number(editInstallmentMonths) || 1;
-  const editRemaining = editSelling - editAdvance - (editingPurchase.monthlyInstallment * editingPurchase.paidInstallments);
-  const editMonthlyEMI = calculateMonthlyInstallment(editSelling - editAdvance, editMonths);
-  const editProfitPercent = Number(editInvestorProfitPercent) || settings.defaultInvestorProfitPercent;
+const editCost = Number(editCostPrice) || 0;
+const editAdvanceAmt = Number(editAdvancePayment) || 0;
+const editMarkup = Number(editMarkupValue) || (editMarkupType === "percentage" ? settings.defaultMarkupPercentage : settings.defaultMarkupFixed);
+const editSellingPrice = calculateSellingPrice(editCost, editMarkupType, editMarkup, editAdvanceAmt);
+const editProfit = editSellingPrice - (editCost - editAdvanceAmt);
+const editProfitPct = Number(editInvestorProfitPercent) || settings.defaultInvestorProfitPercent;
+const editInvestorShare = Math.round(editProfit * editProfitPct / 100);
+const editPlatformShare = editProfit - editInvestorShare;
+const editRemaining = editSellingPrice;
+const editMonthlyEMIPreview = calculateMonthlyInstallment(editRemaining, Number(editInstallmentMonths) || 1);
 
   updatePurchase(editingPurchase.id, {
     customerName: editCustomerName,
@@ -298,7 +366,8 @@ const editMonthlyEMIPreview = calculateMonthlyInstallment(editRemaining, Number(
                   <TableHead>Remaining</TableHead>
                   <TableHead>EMIs</TableHead>
                   <TableHead>Status</TableHead>
-                  <TableHead>Receipt</TableHead> {/* ADD THIS */}
+               <TableHead>Receipt</TableHead>
+<TableHead>Agreement</TableHead> {/* ADD THIS */}
                   <TableHead className="w-12"></TableHead>
                 </TableRow>
               </TableHeader>
@@ -328,12 +397,23 @@ const editMonthlyEMIPreview = calculateMonthlyInstallment(editRemaining, Number(
                         {p.status}
                       </Badge>
                     </TableCell>
-                    <TableCell> {/* ADD THIS CELL */}
+<TableCell>
   {p.receipt ? (
-    <img src={p.receipt} alt="Receipt" className="h-8 w-8 object-cover rounded border" />
-  ) : (
-    <span className="text-xs text-muted-foreground">—</span>
-  )}
+    <a href={p.receipt} download={`receipt-${p.customerName}.${p.receipt.startsWith('data:image') ? 'png' : 'pdf'}`}>
+      <Button variant="outline" size="sm" className="h-7 text-xs gap-1">
+        <Download className="h-3 w-3" />Receipt
+      </Button>
+    </a>
+  ) : <span className="text-xs text-muted-foreground">—</span>}
+</TableCell>
+<TableCell>
+  {p.agreementFile ? (
+    <a href={p.agreementFile} download={`agreement-${p.customerName}.${p.agreementFile.startsWith('data:image') ? 'png' : 'pdf'}`}>
+      <Button variant="outline" size="sm" className="h-7 text-xs gap-1">
+        <Download className="h-3 w-3" />Agreement
+      </Button>
+    </a>
+  ) : <span className="text-xs text-muted-foreground">—</span>}
 </TableCell>
                     <TableCell>
                       <DropdownMenu>
@@ -345,9 +425,9 @@ const editMonthlyEMIPreview = calculateMonthlyInstallment(editRemaining, Number(
                             <DropdownMenuItem onClick={() => openEdit(p)}>  {/* ADD THIS */}
     <Pencil className="mr-2 h-4 w-4" />Edit Purchase
   </DropdownMenuItem>
-                          {p.status === "active" && (
-                            <DropdownMenuItem onClick={() => handleMarkPaid(p)}>Mark Installment Paid</DropdownMenuItem>
-                          )}
+                      {p.status === "active" && (
+  <DropdownMenuItem onClick={() => openPayDialog(p)}>Mark Installment Paid</DropdownMenuItem>
+)}
                           <DropdownMenuItem className="text-destructive" onClick={() => handleDelete(p.id)}><Trash2 className="mr-2 h-4 w-4" />Delete</DropdownMenuItem>
                         </DropdownMenuContent>
                       </DropdownMenu>
@@ -369,6 +449,20 @@ const editMonthlyEMIPreview = calculateMonthlyInstallment(editRemaining, Number(
           <div className="space-y-4 overflow-y-auto flex-1 pr-2">
             <p className="text-xs text-muted-foreground">Available Pool: <span className="font-bold text-primary">{formatPKR(availablePool)}</span></p>
             <Separator />
+            <div className="space-y-2">
+  <Label>Purchase Date</Label>
+  <Popover>
+    <PopoverTrigger asChild>
+      <Button variant="outline" className={cn("w-full justify-start text-left font-normal")}>
+        <CalendarIcon className="mr-2 h-4 w-4" />
+        {format(purchaseDate, "PPP")}
+      </Button>
+    </PopoverTrigger>
+    <PopoverContent className="w-auto p-0" align="start">
+      <CalendarPicker mode="single" selected={purchaseDate} onSelect={(d) => d && setPurchaseDate(d)} initialFocus />
+    </PopoverContent>
+  </Popover>
+</div>
 
             <p className="text-sm font-semibold text-foreground">Customer Details</p>
             <div className="space-y-2">
@@ -386,28 +480,35 @@ const editMonthlyEMIPreview = calculateMonthlyInstallment(editRemaining, Number(
               </div>
             </div>
 
-            <Separator />
-            <p className="text-sm font-semibold text-foreground">Item Details</p>
-            <div className="grid grid-cols-2 gap-3">
-              <div className="space-y-2">
-                <Label>Item Name *</Label>
-                <Input value={itemName} onChange={(e) => setItemName(e.target.value)} placeholder="e.g. iPhone 15" />
-              </div>
-              <div className="space-y-2">
-                <Label>Category</Label>
-                <Select value={itemCategory} onValueChange={setItemCategory}>
-                  <SelectTrigger><SelectValue /></SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="mobile">Mobile Phone</SelectItem>
-                    <SelectItem value="laptop">Laptop</SelectItem>
-                    <SelectItem value="tablet">Tablet</SelectItem>
-                    <SelectItem value="appliance">Home Appliance</SelectItem>
-                    <SelectItem value="other">Other</SelectItem>
-                  </SelectContent>
-                </Select>
-              </div>
-            </div>
-
+        <Separator />
+<p className="text-sm font-semibold text-foreground">Item Details</p>
+<div className="space-y-2">
+  <Label>Select from Inventory <span className="text-xs text-muted-foreground">(Coming Soon)</span></Label>
+  <div className="flex items-center gap-2 h-9 w-full rounded-md border border-input bg-muted/50 px-3 py-2 text-sm text-muted-foreground cursor-not-allowed opacity-70">
+    <Package className="h-3.5 w-3.5 shrink-0" />
+    <span>— Inventory not connected yet —</span>
+  </div>
+  <p className="text-xs text-muted-foreground">Product page will auto-fill this form once connected</p>
+</div>
+<div className="grid grid-cols-2 gap-3">
+  <div className="space-y-2">
+    <Label>Item Name *</Label>
+    <Input value={itemName} onChange={(e) => setItemName(e.target.value)} placeholder="e.g. iPhone 15" />
+  </div>
+  <div className="space-y-2">
+    <Label>Category</Label>
+    <Select value={itemCategory} onValueChange={setItemCategory}>
+      <SelectTrigger><SelectValue /></SelectTrigger>
+      <SelectContent>
+        <SelectItem value="mobile">Mobile Phone</SelectItem>
+        <SelectItem value="laptop">Laptop</SelectItem>
+        <SelectItem value="tablet">Tablet</SelectItem>
+        <SelectItem value="appliance">Home Appliance</SelectItem>
+        <SelectItem value="other">Other</SelectItem>
+      </SelectContent>
+    </Select>
+  </div>
+</div>
             <Separator />
             <p className="text-sm font-semibold text-foreground">Pricing & Markup</p>
             <div className="space-y-2">
@@ -495,21 +596,29 @@ const editMonthlyEMIPreview = calculateMonthlyInstallment(editRemaining, Number(
             )}
 
             {/* ADD RECEIPT SECTION */}
-            <Separator />
-            <div className="space-y-2">
-              <Label>Receipt (Optional)</Label>
-              <Input 
-                type="file" 
-                accept="image/*" 
-                onChange={handleFileChange}
-                className="cursor-pointer"
-              />
-              {receipt && (
-                <div className="mt-2">
-                  <img src={receipt} alt="Receipt preview" className="h-20 w-20 object-cover rounded border" />
-                </div>
-              )}
-            </div>
+
+
+<Separator />
+<div className="grid grid-cols-2 gap-3">
+  <div className="space-y-2">
+    <Label>Receipt (Image/PDF)</Label>
+    <Input type="file" accept="image/*,.pdf" onChange={handleFileChange} className="cursor-pointer" />
+    {receipt && (
+      receipt.startsWith('data:image')
+        ? <img src={receipt} alt="Receipt" className="h-20 w-20 object-cover rounded border mt-1" />
+        : <p className="text-xs text-emerald-500 mt-1">✓ PDF uploaded</p>
+    )}
+  </div>
+  <div className="space-y-2">
+    <Label>Agreement (Image/PDF)</Label>
+    <Input type="file" accept="image/*,.pdf" onChange={handleAgreementFileChange} className="cursor-pointer" />
+    {agreementFile && (
+      agreementFile.startsWith('data:image')
+        ? <img src={agreementFile} alt="Agreement" className="h-20 w-20 object-cover rounded border mt-1" />
+        : <p className="text-xs text-emerald-500 mt-1">✓ PDF uploaded</p>
+    )}
+  </div>
+</div>
           </div>
           <div className="flex gap-2 justify-end pt-4 border-t">
             <Button variant="outline" onClick={() => { resetForm(); setShowAdd(false); }}>Cancel</Button>
@@ -544,78 +653,35 @@ const editMonthlyEMIPreview = calculateMonthlyInstallment(editRemaining, Number(
                   </div>
                 </div>
 
-                <Separator />
-                <p className="text-sm font-semibold text-foreground">Item Details</p>
-                <div className="grid grid-cols-2 gap-3">
-                  <div className="space-y-2">
-                    <Label>Item Name *</Label>
-                    <Input value={editItemName} onChange={(e) => setEditItemName(e.target.value)} placeholder="e.g. iPhone 15" />
-                  </div>
-                  <div className="space-y-2">
-                    <Label>Category</Label>
-                    <Select value={editItemCategory} onValueChange={setEditItemCategory}>
-                      <SelectTrigger><SelectValue /></SelectTrigger>
-                      <SelectContent>
-                        <SelectItem value="mobile">Mobile Phone</SelectItem>
-                        <SelectItem value="laptop">Laptop</SelectItem>
-                        <SelectItem value="tablet">Tablet</SelectItem>
-                        <SelectItem value="appliance">Home Appliance</SelectItem>
-                        <SelectItem value="other">Other</SelectItem>
-                      </SelectContent>
-                    </Select>
-                  </div>
-                </div>
-
-                <Separator />
-                <p className="text-sm font-semibold text-foreground">Pricing & Markup</p>
-                <div className="space-y-2">
-                  <Label>Cost Price (PKR) *</Label>
-                  <Input type="number" value={editCostPrice} onChange={(e) => setEditCostPrice(e.target.value)} />
-                </div>
-                <div className="grid grid-cols-2 gap-3">
-                  <div className="space-y-2">
-                    <Label>Markup Type</Label>
-                    <Select value={editMarkupType} onValueChange={(v: "percentage" | "fixed") => setEditMarkupType(v)}>
-                      <SelectTrigger><SelectValue /></SelectTrigger>
-                      <SelectContent>
-                        <SelectItem value="percentage">Percentage (%)</SelectItem>
-                        <SelectItem value="fixed">Fixed Amount (PKR)</SelectItem>
-                      </SelectContent>
-                    </Select>
-                  </div>
-                  <div className="space-y-2">
-                    <Label>Markup Value</Label>
-                    <Input type="number" value={editMarkupValue} onChange={(e) => setEditMarkupValue(e.target.value)} />
-                  </div>
-                </div>
-                {editCost > 0 && (
-                  <div className="bg-muted/50 rounded-lg p-3 text-sm space-y-1">
-                    <div className="flex justify-between"><span className="text-muted-foreground">Selling Price:</span><span className="font-bold text-primary">{formatPKR(editSellingPrice)}</span></div>
-                    <div className="flex justify-between"><span className="text-muted-foreground">Total Profit:</span><span>{formatPKR(editProfit)}</span></div>
-                    <div className="flex justify-between"><span className="text-muted-foreground">Investor Share ({editProfitPct}%):</span><span className="text-emerald-500">{formatPKR(editInvestorShare)}</span></div>
-                    <div className="flex justify-between"><span className="text-muted-foreground">Platform Share:</span><span className="text-amber-500">{formatPKR(editPlatformShare)}</span></div>
-                  </div>
-                )}
-
-                <Separator />
-                <p className="text-sm font-semibold text-foreground">Investor Assignment</p>
-                <div className="space-y-2">
-                  <Label>Assign Investor</Label>
-                  <Select value={editInvestorId} onValueChange={setEditInvestorId}>
-                    <SelectTrigger><SelectValue /></SelectTrigger>
-                    <SelectContent>
-                      <SelectItem value="auto">Auto (Proportional)</SelectItem>
-                      {allInvestors.map(inv => (
-                        <SelectItem key={inv.id} value={inv.id}>{inv.name} — {formatPKR(inv.amount)}</SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
-                </div>
-                <div className="space-y-2">
-                  <Label>Investor Profit Percentage (%)</Label>
-                  <Input type="number" value={editInvestorProfitPercent} onChange={(e) => setEditInvestorProfitPercent(e.target.value)} min="0" max="100" />
-                </div>
-
+             <Separator />
+<p className="text-sm font-semibold text-foreground">Item Details</p>
+<div className="space-y-2">
+  <Label>Select from Inventory <span className="text-xs text-muted-foreground">(Coming Soon)</span></Label>
+  <div className="flex items-center gap-2 h-9 w-full rounded-md border border-input bg-muted/50 px-3 py-2 text-sm text-muted-foreground cursor-not-allowed opacity-70">
+    <Package className="h-3.5 w-3.5 shrink-0" />
+    <span>— Inventory not connected yet —</span>
+  </div>
+  <p className="text-xs text-muted-foreground">Product page will auto-fill this form once connected</p>
+</div>
+<div className="grid grid-cols-2 gap-3">
+  <div className="space-y-2">
+    <Label>Item Name *</Label>
+   <Input value={editItemName} onChange={(e) => setEditItemName(e.target.value)} placeholder="e.g. iPhone 15" />
+  </div>
+  <div className="space-y-2">
+    <Label>Category</Label>
+    <Select value={editItemCategory} onValueChange={setEditItemCategory}>
+      <SelectTrigger><SelectValue /></SelectTrigger>
+      <SelectContent>
+        <SelectItem value="mobile">Mobile Phone</SelectItem>
+        <SelectItem value="laptop">Laptop</SelectItem>
+        <SelectItem value="tablet">Tablet</SelectItem>
+        <SelectItem value="appliance">Home Appliance</SelectItem>
+        <SelectItem value="other">Other</SelectItem>
+      </SelectContent>
+    </Select>
+  </div>
+</div>
                 <Separator />
                 <p className="text-sm font-semibold text-foreground">Payment Plan</p>
                 <div className="grid grid-cols-2 gap-3">
@@ -729,7 +795,7 @@ const editMonthlyEMIPreview = calculateMonthlyInstallment(editRemaining, Number(
                 <div className="flex justify-between"><span className="text-muted-foreground">Markup:</span><span>{selectedUser.markupType === "percentage" ? `${selectedUser.markupValue}%` : formatPKR(selectedUser.markupValue)}</span></div>
                 <div className="flex justify-between"><span className="text-muted-foreground">Selling Price:</span><span className="font-bold">{formatPKR(selectedUser.sellingPrice)}</span></div>
                 <div className="flex justify-between"><span className="text-muted-foreground">Advance:</span><span>{formatPKR(selectedUser.advancePayment)}</span></div>
-                <div className="flex justify-between"><span className="text-muted-foreground">Total Profit:</span><span className="font-bold">{formatPKR(selectedUser.sellingPrice - selectedUser.costPrice)}</span></div>
+             <div className="flex justify-between"><span className="text-muted-foreground">Total Profit:</span><span className="font-bold">{formatPKR(selectedUser.sellingPrice - (selectedUser.costPrice - selectedUser.advancePayment))}</span></div>
                 <div className="flex justify-between"><span className="text-muted-foreground">Investor Share ({selectedUser.investorProfitPercent || 50}%):</span><span className="text-emerald-500 font-semibold">{formatPKR(getInvestorProfitForPurchase(selectedUser))}</span></div>
                 <div className="flex justify-between"><span className="text-muted-foreground">Assigned Investor:</span><span className="font-medium">{selectedUser.investorId === "auto" || !selectedUser.investorId ? "Auto (All Investors)" : allInvestors.find(i => i.id === selectedUser.investorId)?.name || getInvestors().find(i => i.id === selectedUser.investorId)?.name || "Unknown"}</span></div>
               </div>
@@ -767,6 +833,36 @@ const editMonthlyEMIPreview = calculateMonthlyInstallment(editRemaining, Number(
                   </div>
                 </>
               )}
+              {selectedUser.installmentReceipts && selectedUser.installmentReceipts.length > 0 && (
+  <>
+    <Separator />
+    <div>
+      <p className="text-xs text-muted-foreground mb-2 font-semibold">Payment History</p>
+      <div className="space-y-2 max-h-48 overflow-y-auto">
+        {selectedUser.installmentReceipts.map((r, idx) => (
+          <div key={idx} className="flex justify-between items-center text-sm border-b border-border pb-2 last:border-0">
+            <div>
+              <p className="font-medium">{formatPKR(r.amount)}</p>
+              <p className="text-xs text-muted-foreground">{r.date}</p>
+            </div>
+            <div className="flex items-center gap-2">
+              <Badge variant={r.type === "full" ? "default" : "secondary"} className="text-[9px]">
+                {r.type === "full" ? "Paid" : "Due"}
+              </Badge>
+              {r.receipt && (
+                <a href={r.receipt} download={`payment-${idx + 1}-${selectedUser.customerName}.${r.receipt.startsWith('data:image') ? 'png' : 'pdf'}`}>
+                  <Button variant="ghost" size="icon" className="h-7 w-7">
+                    <Download className="h-3 w-3" />
+                  </Button>
+                </a>
+              )}
+            </div>
+          </div>
+        ))}
+      </div>
+    </div>
+  </>
+)}
               <div className="flex items-center justify-between text-sm">
                 <span className="text-muted-foreground">Monthly Installment</span>
                 <span className="font-semibold">{formatPKR(selectedUser.monthlyInstallment)}</span>
@@ -775,6 +871,83 @@ const editMonthlyEMIPreview = calculateMonthlyInstallment(editRemaining, Number(
           )}
         </DialogContent>
       </Dialog>
+      {/* Pay Installment Dialog */}
+<Dialog open={showPayDialog} onOpenChange={setShowPayDialog}>
+  <DialogContent className="sm:max-w-md">
+    <DialogHeader>
+      <DialogTitle>Record Installment Payment</DialogTitle>
+    </DialogHeader>
+    {payingPurchase && (
+      <div className="space-y-4">
+        <div className="bg-muted/50 rounded-lg p-3 space-y-1">
+          <p className="text-sm text-muted-foreground">Customer: <span className="font-bold text-foreground">{payingPurchase.customerName}</span></p>
+          <p className="text-sm text-muted-foreground">Item: <span className="font-bold text-foreground">{payingPurchase.itemName}</span></p>
+          <p className="text-sm text-muted-foreground">Monthly Installment: <span className="font-bold text-primary">{formatPKR(payingPurchase.monthlyInstallment)}</span></p>
+          <p className="text-sm text-muted-foreground">Remaining Balance: <span className="font-bold text-amber-500">{formatPKR(payingPurchase.remainingAmount)}</span></p>
+          <p className="text-sm text-muted-foreground">Progress: <span className="font-bold">{payingPurchase.paidInstallments}/{payingPurchase.installmentMonths}</span></p>
+        </div>
+
+        <div className="space-y-2">
+          <Label>Payment Type</Label>
+          <Select value={payType} onValueChange={(v: "full" | "custom") => {
+            setPayType(v);
+            if (v === "full") setPayAmount(String(payingPurchase.monthlyInstallment));
+          }}>
+            <SelectTrigger><SelectValue /></SelectTrigger>
+            <SelectContent>
+              <SelectItem value="full">Full Installment ({formatPKR(payingPurchase.monthlyInstallment)})</SelectItem>
+              <SelectItem value="custom">Custom Amount (partial — stored as due)</SelectItem>
+            </SelectContent>
+          </Select>
+        </div>
+
+        <div className="space-y-2">
+          <Label>Amount Paid (PKR) *</Label>
+          <Input
+            type="number"
+            value={payAmount}
+            onChange={(e) => setPayAmount(e.target.value)}
+            disabled={payType === "full"}
+            placeholder="Enter amount"
+          />
+          {payType === "custom" && Number(payAmount) < payingPurchase.monthlyInstallment && Number(payAmount) > 0 && (
+            <p className="text-xs text-amber-500">⚠️ Partial payment — this installment will be marked as due</p>
+          )}
+        </div>
+
+        <div className="space-y-2">
+          <Label>Payment Date</Label>
+          <Popover>
+            <PopoverTrigger asChild>
+              <Button variant="outline" className={cn("w-full justify-start text-left font-normal")}>
+                <CalendarIcon className="mr-2 h-4 w-4" />
+                {format(payDate, "PPP")}
+              </Button>
+            </PopoverTrigger>
+            <PopoverContent className="w-auto p-0" align="start">
+              <CalendarPicker mode="single" selected={payDate} onSelect={(d) => d && setPayDate(d)} initialFocus />
+            </PopoverContent>
+          </Popover>
+        </div>
+
+        <div className="space-y-2">
+          <Label>Receipt (Optional)</Label>
+          <Input type="file" accept="image/*,.pdf" onChange={handlePayReceiptChange} className="cursor-pointer" />
+          {payReceipt && (
+            payReceipt.startsWith('data:image')
+              ? <img src={payReceipt} alt="Receipt" className="h-20 w-20 object-cover rounded border mt-1" />
+              : <p className="text-xs text-emerald-500 mt-1">✓ PDF uploaded</p>
+          )}
+        </div>
+
+        <div className="flex gap-2 justify-end pt-2">
+          <Button variant="outline" onClick={() => { setShowPayDialog(false); setPayingPurchase(null); }}>Cancel</Button>
+          <Button onClick={handleMarkPaid}>Record Payment</Button>
+        </div>
+      </div>
+    )}
+  </DialogContent>
+</Dialog>
     </div>
   );
 };
