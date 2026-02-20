@@ -1407,10 +1407,12 @@
 //   );
 // };
 
-// export default InvestorManagement;
+// src/pages/InvestorManagement.tsx
+// ✅ CHANGED: Replaced the old 4-card inline grid with <InvestorStatCards />
+//            which now shows 8 cards across 2 rows
+
 import { useState, useEffect } from "react";
 import { Plus } from "lucide-react";
-import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
@@ -1425,11 +1427,12 @@ import { cn } from "@/lib/utils";
 import { toast } from "sonner";
 import {
   type Investor, getInvestors, addInvestor, deleteInvestor, updateInvestor,
-  getTotalInvestmentPool, getAvailablePool, formatPKR,
 } from "@/lib/localStorage";
 import { InvestorList } from "@/features/investor/components/InvestorList";
 import { InvestorDetailDialog } from "@/features/investor/components/InvestorDetailDialog";
 import { TransactionDialog, type TxType } from "@/features/investor/components/TransactionDialogs";
+// ✅ CHANGED: Import InvestorStatCards (was not used before — old page used inline cards)
+import { InvestorStatCards } from "@/features/investor/components/InvestorStatCards";
 
 // ─── Investor Form Dialog (Add + Edit combined) ───────────────────────────────
 const InvestorFormDialog = ({
@@ -1672,9 +1675,6 @@ const InvestorManagement = () => {
     i.email.toLowerCase().includes(search.toLowerCase())
   );
 
-  const totalPool = getTotalInvestmentPool();
-  const availablePool = getAvailablePool();
-
   return (
     <div className="space-y-6">
       <div className="flex items-center justify-between">
@@ -1687,21 +1687,18 @@ const InvestorManagement = () => {
         </Button>
       </div>
 
-      <div className="grid grid-cols-2 sm:grid-cols-4 gap-4">
-        {[
-          { label: "Total Investors", value: String(investors.length), color: "text-foreground" },
-          { label: "Total Invested", value: formatPKR(totalPool), color: "text-emerald-500" },
-          { label: "Available Pool", value: formatPKR(availablePool), color: "text-primary" },
-          { label: "Active Investors", value: String(investors.filter(i => i.status === "active").length), color: "text-amber-500" },
-        ].map(s => (
-          <Card key={s.label} className="card-shadow">
-            <CardContent className="p-4 text-center">
-              <p className={`text-2xl font-bold ${s.color}`}>{s.value}</p>
-              <p className="text-xs text-muted-foreground">{s.label}</p>
-            </CardContent>
-          </Card>
-        ))}
-      </div>
+      {/*
+        ✅ CHANGED HERE:
+        OLD code was an inline 4-card grid like this:
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-4">
+            {[ Total Investors, Total Invested, Available Pool, Active Investors ].map(...)}
+          </div>
+
+        NEW code uses <InvestorStatCards /> which renders 8 cards across 2 rows:
+          Row 1: Total Investors | Active Investors | Total Capital | Available Pool
+          Row 2: Allocated Capital | Total Earned Profit | Pending Withdraw | Total Withdrawn
+      */}
+      <InvestorStatCards />
 
       <InvestorList
         investors={filtered}

@@ -15,7 +15,11 @@ import { addPurchase, getAvailablePool, getInvestors, formatPKR, getSettings } f
 import { CustomerForm } from "./CustomerForm";
 import { WitnessForm } from "./WitnessForm";
 import { ItemForm } from "./ItemForm";
+// REMOVE this line:
 import { useEMICalculations } from "../hooks/useEMICalculations";
+
+// ADD this instead (only import what you actually use):
+import { getEMIPurchaseMetrics, getNextInstallmentAmount } from "../hooks/useEMICalculations";
 import { defaultFormData, type EMIFormData, type Witness } from "../types";
 
 interface Props {

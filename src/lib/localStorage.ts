@@ -362,7 +362,17 @@ export function getPurchasesForInvestor(investorId: string): EMIPurchase[] {
   });
 }
 
-// Get profit earned by a specific investor across all purchases
+// ✅ CHANGED: Profit only accumulates when an installment is actually PAID.
+// Previously this counted total expected (future) profit from all purchases.
+// Now it only counts realized profit from paid installment receipts (type === "full").
+//
+// Formula per purchase:
+//   profitPerInstallment = totalExpectedProfit / installmentMonths
+//   investorProfitPerInstallment = profitPerInstallment × investorProfitPercent / 100
+//   realizedInvestorProfit = investorProfitPerInstallment × numberOfFullyPaidInstallments
+//
+// Then we subtract withdrawals and reinvestments so the balance reflects
+// what the investor can still withdraw.
 export function getInvestorEarnedProfit(investorId: string): number {
   const purchases = getPurchases();
   const investors = getInvestors();
@@ -371,26 +381,38 @@ export function getInvestorEarnedProfit(investorId: string): number {
   const investor = investors.find(i => i.id === investorId);
   if (!investor) return 0;
 
-  const grossProfit = purchases.reduce((sum, p) => {
-    const investorProfit = getInvestorProfitForPurchase(p);
+  // ✅ Only count profit from PAID installments (type === "full" receipts)
+  const grossRealizedProfit = purchases.reduce((sum, p) => {
+    const totalExpectedProfit = p.sellingPrice - (p.costPrice - p.advancePayment);
+    const profitPerInstallment = p.installmentMonths > 0
+      ? totalExpectedProfit / p.installmentMonths
+      : 0;
+
+    // Count only fully paid installments
+    const paidFullCount = (p.installmentReceipts || []).filter(r => r.type === "full").length;
+    const realizedProfit = profitPerInstallment * paidFullCount;
+
+    // Investor's share of realized profit
+    const investorRealizedProfit = Math.round(realizedProfit * (p.investorProfitPercent || 50) / 100);
+
     if (p.investorId === investorId) {
-      return sum + investorProfit;
+      return sum + investorRealizedProfit;
     }
     if (p.investorId === "auto" || !p.investorId) {
       if (totalActiveInvestment === 0) return sum;
       const share = investor.amount / totalActiveInvestment;
-      return sum + Math.round(investorProfit * share);
+      return sum + Math.round(investorRealizedProfit * share);
     }
     return sum;
   }, 0);
 
-  // Subtract withdrawals and reinvestments
+  // Subtract amounts already withdrawn or reinvested (those are no longer "available")
   const transactions = getTransactions();
   const deducted = transactions
-    .filter(t => t.investorId === investorId && (t.type === 'withdraw' || t.type === 'reinvest'))
+    .filter(t => t.investorId === investorId && (t.type === "withdraw" || t.type === "reinvest"))
     .reduce((sum, t) => sum + t.amount, 0);
 
-  return Math.max(0, grossProfit - deducted);
+  return Math.max(0, grossRealizedProfit - deducted);
 }
 // Get capital deployed for a specific investor
 export function getInvestorCapitalDeployed(investorId: string): number {
@@ -456,45 +478,51 @@ const profit = p.sellingPrice - (p.costPrice - p.advancePayment);
     .slice(0, months);
 }
 
-// Get monthly profit for a specific investor
+// ✅ CHANGED: Monthly profit now groups by the DATE of each paid installment receipt,
+// not by the purchase date. This way the monthly breakdown in InvestorDetailDialog
+// reflects when the investor actually earned the profit (when EMI was paid),
+// which is consistent with the new getInvestorEarnedProfit logic.
 export function getInvestorMonthlyProfits(investorId: string, months: number = 6): InvestorMonthlyProfit[] {
   const purchases = getPurchases();
   const investors = getInvestors();
   const activeInvestors = investors.filter(i => i.status === "active");
   const totalActiveInvestment = activeInvestors.reduce((s, i) => s + i.amount, 0);
   const investor = investors.find(i => i.id === investorId);
-  
   if (!investor) return [];
 
   const monthMap = new Map<string, InvestorMonthlyProfit>();
 
   purchases.forEach(p => {
-    const month = p.date.substring(0, 7);
-    const investorProfit = getInvestorProfitForPurchase(p);
-    
-    let investorShare = 0;
+    const totalExpectedProfit = p.sellingPrice - (p.costPrice - p.advancePayment);
+    const profitPerInstallment = p.installmentMonths > 0
+      ? totalExpectedProfit / p.installmentMonths
+      : 0;
+    const investorProfitPerInstallment = profitPerInstallment * (p.investorProfitPercent || 50) / 100;
+
+    // Determine this investor's share multiplier for auto-assigned purchases
+    let shareMultiplier = 0;
     if (p.investorId === investorId) {
-      investorShare = investorProfit;
-    } else if (p.investorId === "auto" || !p.investorId) {
-      if (totalActiveInvestment > 0) {
-        const share = investor.amount / totalActiveInvestment;
-        investorShare = Math.round(investorProfit * share);
-      }
+      shareMultiplier = 1;
+    } else if ((p.investorId === "auto" || !p.investorId) && totalActiveInvestment > 0) {
+      shareMultiplier = investor.amount / totalActiveInvestment;
     }
 
-    if (investorShare > 0) {
-      if (!monthMap.has(month)) {
-        monthMap.set(month, {
-          month,
-          profit: 0,
-          purchaseCount: 0,
-        });
-      }
+    if (shareMultiplier === 0) return;
 
-      const data = monthMap.get(month)!;
-      data.profit += investorShare;
-      data.purchaseCount += 1;
-    }
+    // Group by the month each installment was actually PAID
+    (p.installmentReceipts || [])
+      .filter(r => r.type === "full")
+      .forEach(r => {
+        const month = r.date.substring(0, 7); // "2026-02"
+        const profitFromThisReceipt = Math.round(investorProfitPerInstallment * shareMultiplier);
+
+        if (!monthMap.has(month)) {
+          monthMap.set(month, { month, profit: 0, purchaseCount: 0 });
+        }
+        const data = monthMap.get(month)!;
+        data.profit += profitFromThisReceipt;
+        data.purchaseCount += 1;
+      });
   });
 
   return Array.from(monthMap.values())
@@ -568,4 +596,3 @@ export function formatMonth(month: string): string {
   const date = new Date(parseInt(year), parseInt(monthNum) - 1);
   return date.toLocaleDateString('en-US', { month: 'short', year: 'numeric' });
 }
-
