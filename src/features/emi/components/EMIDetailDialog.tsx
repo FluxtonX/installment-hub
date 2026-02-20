@@ -105,28 +105,47 @@ export const EMIDetailDialog = ({ purchase: p, open, onClose }: Props) => {
             </div>
           </div>
 
-          {/* Witnesses */}
-          {(p as any).witnesses?.length > 0 && (
-            <>
-              <Separator />
-              <div>
-                <div className="flex items-center gap-2 mb-2">
-                  <UserCheck className="h-4 w-4 text-muted-foreground" />
-                  <p className="text-sm font-semibold text-foreground">Witnesses</p>
-                </div>
-                <div className="space-y-2">
-                  {(p as any).witnesses.map((w: any, i: number) => (
-                    <div key={i} className="bg-muted/30 rounded-lg p-3 text-sm">
-                      <p className="font-medium">{w.name} <span className="text-xs text-muted-foreground">(Witness {i + 1})</span></p>
-                      {w.cnic && <p className="text-xs text-muted-foreground">CNIC: {w.cnic}</p>}
-                      {w.phone && <p className="text-xs text-muted-foreground">Phone: {w.phone}</p>}
-                      {w.address && <p className="text-xs text-muted-foreground">Address: {w.address}</p>}
-                    </div>
-                  ))}
-                </div>
+    {(p as any).witnesses?.length > 0 && (
+  <>
+    <Separator />
+    <div>
+      <div className="flex items-center gap-2 mb-2">
+        <UserCheck className="h-4 w-4 text-muted-foreground" />
+        <p className="text-sm font-semibold text-foreground">Witnesses</p>
+      </div>
+      <div className="space-y-2">
+        {(p as any).witnesses.map((w: any, i: number) => (
+          <div key={i} className="bg-muted/30 rounded-lg p-3 space-y-1">
+            <p className="text-sm font-medium">{w.name}
+              <span className="text-xs text-muted-foreground ml-1">(Witness {i + 1})</span>
+            </p>
+            {w.cnic && <p className="text-xs text-muted-foreground">CNIC: {w.cnic}</p>}
+            {w.phone && <p className="text-xs text-muted-foreground">Phone: {w.phone}</p>}
+            {w.address && <p className="text-xs text-muted-foreground">Address: {w.address}</p>}
+            {w.agreementFile && (
+              <div className="mt-2">
+                <p className="text-xs text-muted-foreground mb-1 font-medium">Agreement:</p>
+                {w.agreementFile.startsWith('data:image') ? (
+                  <img src={w.agreementFile} alt="Witness Agreement"
+                    className="h-20 w-auto rounded border object-contain" />
+                ) : (
+                  <p className="text-xs text-emerald-500">✓ PDF agreement uploaded</p>
+                )}
+                <a href={w.agreementFile}
+                  download={`witness-${i + 1}-agreement-${w.name || 'unknown'}.${w.agreementFile.startsWith('data:image') ? 'png' : 'pdf'}`}
+                  className="mt-1 inline-block">
+                  <Button variant="outline" size="sm" className="h-6 text-xs gap-1 mt-1">
+                    <Download className="h-3 w-3" />Download Agreement
+                  </Button>
+                </a>
               </div>
-            </>
-          )}
+            )}
+          </div>
+        ))}
+      </div>
+    </div>
+  </>
+)}
 
           <Separator />
 

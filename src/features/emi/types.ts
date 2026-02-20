@@ -3,6 +3,7 @@ export interface Witness {
   cnic: string;
   address: string;
   phone: string;
+   agreementFile?: string;
 }
 
 export interface EMIFormData {
