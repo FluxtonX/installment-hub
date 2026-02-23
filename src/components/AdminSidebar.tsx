@@ -1,4 +1,5 @@
 import { LayoutDashboard, Users, CreditCard, Settings, History, TrendingUp, LogOut, Smartphone,
+  Building2,
   // ADD Emi user request and investor request icons
   
 
@@ -20,6 +21,7 @@ import {
 
 const mainItems = [
   { title: "Overview", url: "/admin", icon: LayoutDashboard },
+  { title: "Platform", url: "/admin/platform", icon: Building2 },
   { title: "Investors", url: "/admin/investors", icon: TrendingUp },
   { title: "EMI Users", url: "/admin/emi-users", icon: CreditCard },
   { title: "History", url: "/admin/history", icon: History },

@@ -45,6 +45,7 @@ export interface EMIPurchase {
   }[];
   itemName: string;
   itemCategory: string;
+  fundingSource?: "investor" | "platform";
   costPrice: number;
   markupType: "percentage" | "fixed";
   markupValue: number;
@@ -110,6 +111,33 @@ export interface CashTransaction {
   referenceId?: string; // investorId or purchaseId
   notes?: string;
 }
+
+
+export interface PlatformCapital {
+  id: string;
+  amount: number;
+  date: string;
+  notes?: string;
+  receipt?: string;
+}
+
+export interface PlatformExpense {
+  id: string;
+  amount: number;
+  category: "office_rent" | "utilities" | "salaries" | "marketing" | "maintenance" | "other";
+  description: string;
+  date: string;
+  receipt?: string;
+}
+
+export interface PlatformWithdrawal {
+  id: string;
+  amount: number;
+  date: string;
+  notes?: string;
+  receipt?: string;
+}
+
 
 const CASH_LEDGER_KEY = "mobipay_cash_ledger";
 
@@ -205,6 +233,9 @@ const INVESTORS_KEY = "mobipay_investors";
 const PURCHASES_KEY = "mobipay_purchases";
 const SETTINGS_KEY = "mobipay_settings";
 const TRANSACTIONS_KEY = "investor_transactions";
+const PLATFORM_CAPITAL_KEY = "mobipay_platform_capital";
+const PLATFORM_EXPENSES_KEY = "mobipay_platform_expenses";
+const PLATFORM_WITHDRAWALS_KEY = "mobipay_platform_withdrawals";
 
 const defaultSettings: PlatformSettings = {
   defaultMarkupPercentage: 15,
@@ -257,6 +288,153 @@ export function updateInvestor(id: string, data: Partial<Investor>) {
 export function deleteInvestor(id: string) {
   setItem(INVESTORS_KEY, getInvestors().filter((i) => i.id !== id));
 }
+
+
+
+// ─── 4. PLATFORM CAPITAL FUNCTIONS ───────────────────────────────────────────
+
+export function getPlatformCapitalEntries(): PlatformCapital[] {
+  return getItem<PlatformCapital[]>(PLATFORM_CAPITAL_KEY, []);
+}
+
+export function addPlatformCapital(entry: Omit<PlatformCapital, "id">): PlatformCapital {
+  const entries = getPlatformCapitalEntries();
+  const newEntry = { ...entry, id: crypto.randomUUID() };
+  entries.push(newEntry);
+  setItem(PLATFORM_CAPITAL_KEY, entries);
+
+  // Adding platform capital increases the available cash in system
+  addCashTransaction({
+    type: "investment",
+    amount: entry.amount,
+    date: entry.date,
+    notes: `Platform capital added: ${entry.notes || ""}`,
+    referenceId: newEntry.id,
+  });
+
+  return newEntry;
+}
+
+export function deletePlatformCapital(id: string) {
+  setItem(PLATFORM_CAPITAL_KEY, getPlatformCapitalEntries().filter(e => e.id !== id));
+}
+
+export function getTotalPlatformCapital(): number {
+  return getPlatformCapitalEntries().reduce((s, e) => s + e.amount, 0);
+}
+
+// ─── 5. PLATFORM EXPENSES FUNCTIONS ──────────────────────────────────────────
+
+export function getPlatformExpenses(): PlatformExpense[] {
+  return getItem<PlatformExpense[]>(PLATFORM_EXPENSES_KEY, []);
+}
+
+export function addPlatformExpense(expense: Omit<PlatformExpense, "id">): PlatformExpense {
+  const expenses = getPlatformExpenses();
+  const newExpense = { ...expense, id: crypto.randomUUID() };
+  expenses.push(newExpense);
+  setItem(PLATFORM_EXPENSES_KEY, expenses);
+
+  // Expense = cash outflow
+  addCashTransaction({
+    type: "platform_withdraw",
+    amount: expense.amount,
+    date: expense.date,
+    notes: `Expense [${expense.category}]: ${expense.description}`,
+    referenceId: newExpense.id,
+  });
+
+  return newExpense;
+}
+
+export function updatePlatformExpense(id: string, data: Partial<PlatformExpense>) {
+  const expenses = getPlatformExpenses();
+  const idx = expenses.findIndex(e => e.id === id);
+  if (idx !== -1) {
+    expenses[idx] = { ...expenses[idx], ...data };
+    setItem(PLATFORM_EXPENSES_KEY, expenses);
+  }
+}
+
+export function deletePlatformExpense(id: string) {
+  setItem(PLATFORM_EXPENSES_KEY, getPlatformExpenses().filter(e => e.id !== id));
+}
+
+export function getTotalPlatformExpenses(): number {
+  return getPlatformExpenses().reduce((s, e) => s + e.amount, 0);
+}
+
+export function getPlatformExpensesByCategory(): Record<string, number> {
+  const expenses = getPlatformExpenses();
+  return expenses.reduce((acc, e) => {
+    acc[e.category] = (acc[e.category] || 0) + e.amount;
+    return acc;
+  }, {} as Record<string, number>);
+}
+
+
+// ─── 6. PLATFORM WITHDRAWALS FUNCTIONS ───────────────────────────────────────
+
+export function getPlatformWithdrawals(): PlatformWithdrawal[] {
+  return getItem<PlatformWithdrawal[]>(PLATFORM_WITHDRAWALS_KEY, []);
+}
+
+export function addPlatformWithdrawal(withdrawal: Omit<PlatformWithdrawal, "id">): PlatformWithdrawal {
+  const withdrawals = getPlatformWithdrawals();
+  const newWithdrawal = { ...withdrawal, id: crypto.randomUUID() };
+  withdrawals.push(newWithdrawal);
+  setItem(PLATFORM_WITHDRAWALS_KEY, withdrawals);
+
+  // Withdrawal = cash outflow
+  addCashTransaction({
+    type: "platform_withdraw",
+    amount: withdrawal.amount,
+    date: withdrawal.date,
+    notes: `Platform profit withdrawal: ${withdrawal.notes || ""}`,
+    referenceId: newWithdrawal.id,
+  });
+
+  return newWithdrawal;
+}
+
+export function deletePlatformWithdrawal(id: string) {
+  setItem(PLATFORM_WITHDRAWALS_KEY, getPlatformWithdrawals().filter(w => w.id !== id));
+}
+
+export function getTotalPlatformWithdrawals(): number {
+  return getPlatformWithdrawals().reduce((s, w) => s + w.amount, 0);
+}
+
+// ─── 7. PLATFORM PROFIT CALCULATIONS ─────────────────────────────────────────
+
+// Total realized platform profit from paid installments
+export function getTotalRealizedPlatformProfit(): number {
+  return getPurchases().reduce((sum, p) => {
+    const totalExpectedProfit = p.sellingPrice - (p.costPrice - p.advancePayment);
+    const profitPerInstallment = p.installmentMonths > 0
+      ? totalExpectedProfit / p.installmentMonths : 0;
+    const paidFullCount = (p.installmentReceipts || []).filter(r => r.type === "full").length;
+    const realized = profitPerInstallment * paidFullCount;
+
+    // Platform-funded purchases: 100% profit goes to platform
+    if ((p as any).fundingSource === "platform") {
+      return sum + Math.round(realized);
+    }
+    // Investor-funded: platform gets its share
+    const platformPercent = 100 - (p.investorProfitPercent || 50);
+    return sum + Math.round(realized * platformPercent / 100);
+  }, 0);
+}
+
+// Platform net balance = capital added + realized profit - expenses - withdrawals
+export function getPlatformNetBalance(): number {
+  const totalCapital = getTotalPlatformCapital();
+  const realizedProfit = getTotalRealizedPlatformProfit();
+  const totalExpenses = getTotalPlatformExpenses();
+  const totalWithdrawn = getTotalPlatformWithdrawals();
+  return Math.max(0, totalCapital + realizedProfit - totalExpenses - totalWithdrawn);
+}
+
 
 // ─── Purchases CRUD ───────────────────────────────────────────────────────────
 
@@ -340,26 +518,29 @@ export function getTotalInvestmentPool(): number {
  *   totalPrincipal = costPrice - advancePayment  (the portion financed via pool capital)
  */
 export function getAvailablePool(): number {
-  const totalPool = getTotalInvestmentPool();
+  const investorPool = getTotalInvestmentPool();       // sum of investor.amount
+  const platformPool = getTotalPlatformCapital();      // sum of platform capital added
+
+  const totalPool = investorPool + platformPool;
 
   const netDeployed = getPurchases()
-    .filter((p) => p.status !== "completed")
+    .filter(p => p.status !== "completed")
     .reduce((sum, p) => {
       const totalPrincipal = p.costPrice - p.advancePayment;
-      const principalPerInstallment =
-        p.installmentMonths > 0 ? totalPrincipal / p.installmentMonths : 0;
-
-      const paidFullCount = (p.installmentReceipts || []).filter(
-        (r) => r.type === "full"
-      ).length;
-
+      const principalPerInstallment = p.installmentMonths > 0
+        ? totalPrincipal / p.installmentMonths : 0;
+      const paidFullCount = (p.installmentReceipts || []).filter(r => r.type === "full").length;
       const recoveredPrincipal = principalPerInstallment * paidFullCount;
       const netAtRisk = Math.max(0, totalPrincipal - recoveredPrincipal);
       return sum + netAtRisk;
     }, 0);
 
-  return Math.max(0, totalPool - netDeployed);
+  // Also deduct platform expenses and withdrawals from available pool
+  const platformOutflows = getTotalPlatformExpenses() + getTotalPlatformWithdrawals();
+
+  return Math.max(0, totalPool - netDeployed - platformOutflows);
 }
+
 
 /**
  * ALLOCATED capital = total pool minus available pool.
@@ -911,37 +1092,31 @@ export function formatMonth(month: string): string {
 // ─── Aggregate Summary (for InvestorStatCards) ────────────────────────────────
 export function getInvestorAggregateStats() {
   const investors = getInvestors();
-  const active = investors.filter((i) => i.status === "active");
+  const active = investors.filter(i => i.status === "active");
 
-  const totalCapital = active.reduce((s, i) => s + i.amount, 0); // never inflated
+  const totalCapital = active.reduce((s, i) => s + i.amount, 0);
   const availablePool = getAvailablePool();
-  const allocatedCapital = getAllocatedCapital();  // totalCapital - availablePool
+  const allocatedCapital = getAllocatedCapital();
 
   const totalEarnedProfit = active.reduce(
-    (s, i) => s + getInvestorEarnedProfit(i.id),
-    0
+    (s, i) => s + getInvestorEarnedProfit(i.id), 0
   );
 
   const allTx = getTransactions();
   const totalWithdrawn = allTx
-    .filter((t) => t.type === "withdraw")
+    .filter(t => t.type === "withdraw")
     .reduce((s, t) => s + t.amount, 0);
-
   const totalReinvested = allTx
-    .filter((t) => t.type === "reinvest")
+    .filter(t => t.type === "reinvest")
     .reduce((s, t) => s + t.amount, 0);
-
-  const pendingWithdraw = Math.max(
-    0,
-    totalEarnedProfit - totalWithdrawn - totalReinvested
-  );
+  const pendingWithdraw = Math.max(0, totalEarnedProfit - totalWithdrawn - totalReinvested);
 
   return {
     totalInvestors: investors.length,
     activeInvestors: active.length,
-    totalCapital,       // = sum of investor.amount (what they put in, fixed)
-    availablePool,      // = totalCapital - netDeployed (grows as principal recovered)
-    allocatedCapital,   // = totalCapital - availablePool (shrinks as principal recovered)
+    totalCapital,
+    availablePool,
+    allocatedCapital,
     totalEarnedProfit,
     pendingWithdraw,
     totalWithdrawn,

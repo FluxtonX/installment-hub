@@ -9,6 +9,7 @@ import ProfitRecords from "./admin/ProfitRecords";
 import Settings from "./admin/Settings";
 import EmiUserRequest from "./admin/EmiUserRequest";
 import InvestorRequests from "./admin/InvestorRequest";
+import PlatformManagement from "./admin/PlatformManagement";
 
 const AdminDashboard = () => {
   return (
@@ -23,6 +24,7 @@ const AdminDashboard = () => {
           <div className="p-6">
             <Routes>
               <Route index element={<Overview />} />
+              <Route path="platform" element={<PlatformManagement />} />
               <Route path="investors" element={<InvestorManagement />} />
               <Route path="emi-users" element={<EMIUserManagement />} />
               <Route path="history" element={<History />} />
