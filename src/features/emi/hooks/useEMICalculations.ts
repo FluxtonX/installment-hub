@@ -1,43 +1,56 @@
+// src/features/emi/hooks/useEMICalculations.ts
+
+import { useMemo } from "react";
 import { type EMIPurchase } from "@/lib/localStorage";
+
+// ─── Next Installment Amount ──────────────────────────────────────────────────
 
 export interface NextInstallmentResult {
   nextAmount: number;
   overdueCarried: number;
   partialPaid: number;
-
 }
 
-export const getNextInstallmentAmount = (p: EMIPurchase): NextInstallmentResult => {
+export const getNextInstallmentAmount = (
+  p: EMIPurchase
+): NextInstallmentResult => {
   const receipts = p.installmentReceipts || [];
-  const fullReceipts = receipts.filter(r => r.type === "full");
-  const partialReceipts = receipts.filter(r => r.type === "custom");
+  const fullReceipts = receipts.filter((r) => r.type === "full");
+  const partialReceipts = receipts.filter((r) => r.type === "custom");
 
-  // Total partial payments not yet counted as full installments
-  const totalPartialPaid = partialReceipts.reduce((sum, r) => sum + r.amount, 0);
-
-  // How many full installments worth of partial payments have been made
-  const partialAsFullCount = Math.floor(totalPartialPaid / p.monthlyInstallment);
+  const totalPartialPaid = partialReceipts.reduce(
+    (sum, r) => sum + r.amount,
+    0
+  );
+  const partialAsFullCount = Math.floor(
+    totalPartialPaid / p.monthlyInstallment
+  );
   const partialRemainder = totalPartialPaid % p.monthlyInstallment;
-
-  // Effective paid count = full receipts + partial converted to full
   const effectivePaid = fullReceipts.length + partialAsFullCount;
 
-  // Overdue = installments that were due but not paid
-  const today = new Date(); today.setHours(0, 0, 0, 0);
+  // How many installments were due as of today
+  const today = new Date();
+  today.setHours(0, 0, 0, 0);
   const startDate = new Date(p.date);
 
   let dueSoFar = 0;
   for (let i = 1; i <= p.installmentMonths; i++) {
-    const dueDate = new Date(startDate.getFullYear(), startDate.getMonth() + i, startDate.getDate());
+    const dueDate = new Date(
+      startDate.getFullYear(),
+      startDate.getMonth() + i,
+      startDate.getDate()
+    );
     dueDate.setHours(0, 0, 0, 0);
     if (dueDate <= today) dueSoFar = i;
     else break;
   }
 
   const overdueInstallments = Math.max(0, dueSoFar - effectivePaid);
-  const overdueCarried = overdueInstallments * p.monthlyInstallment - partialRemainder;
-
-  const nextAmount = p.monthlyInstallment + Math.max(0, overdueCarried);
+  const overdueCarried = Math.max(
+    0,
+    overdueInstallments * p.monthlyInstallment - partialRemainder
+  );
+  const nextAmount = p.monthlyInstallment + overdueCarried;
 
   return {
     nextAmount: Math.max(p.monthlyInstallment, nextAmount),
@@ -46,11 +59,13 @@ export const getNextInstallmentAmount = (p: EMIPurchase): NextInstallmentResult 
   };
 };
 
+// ─── Per-Purchase Metrics ─────────────────────────────────────────────────────
+
 export interface EMIPurchaseMetrics {
-  // Price breakdown
+  // Prices
   costPrice: number;
   advancePayment: number;
-  baseForMarkup: number;
+  totalPrincipal: number;       // costPrice - advancePayment (financed via pool)
   sellingPrice: number;
 
   // Profit
@@ -60,6 +75,11 @@ export interface EMIPurchaseMetrics {
   profitPerInstallment: number;
   realizedProfit: number;
   remainingProfit: number;
+
+  // Principal per installment
+  principalPerInstallment: number;
+  recoveredPrincipal: number;   // principal already returned to pool
+  remainingPrincipal: number;   // principal still at risk
 
   // Payment
   totalPaid: number;
@@ -79,43 +99,57 @@ export const getEMIPurchaseMetrics = (
   p: EMIPurchase,
   investorProfitPercent = 50
 ): EMIPurchaseMetrics => {
-  const baseForMarkup = p.costPrice - p.advancePayment;
-  const totalExpectedProfit = p.sellingPrice - baseForMarkup;
-  const investorShare = Math.round(totalExpectedProfit * (investorProfitPercent / 100));
+  // Core amounts
+  const totalPrincipal = p.costPrice - p.advancePayment;
+  const totalExpectedProfit = p.sellingPrice - totalPrincipal;
+  const investorShare = Math.round(
+    totalExpectedProfit * (investorProfitPercent / 100)
+  );
   const platformShare = totalExpectedProfit - investorShare;
 
-  const profitPerInstallment = p.installmentMonths > 0
-    ? totalExpectedProfit / p.installmentMonths
-    : 0;
+  // Per-installment split
+  const profitPerInstallment =
+    p.installmentMonths > 0 ? totalExpectedProfit / p.installmentMonths : 0;
+  const principalPerInstallment =
+    p.installmentMonths > 0 ? totalPrincipal / p.installmentMonths : 0;
 
-  const fullPaidCount = (p.installmentReceipts || []).filter(r => r.type === "full").length;
+  // Realized from paid receipts
+  const fullPaidCount = (p.installmentReceipts || []).filter(
+    (r) => r.type === "full"
+  ).length;
   const realizedProfit = Math.round(profitPerInstallment * fullPaidCount);
   const remainingProfit = totalExpectedProfit - realizedProfit;
 
-  const totalPaid = p.advancePayment + p.monthlyInstallment * p.paidInstallments;
+  const recoveredPrincipal = Math.round(principalPerInstallment * fullPaidCount);
+  const remainingPrincipal = Math.max(0, totalPrincipal - recoveredPrincipal);
+
+  // Cash collected
+  const totalPaid =
+    p.advancePayment + p.monthlyInstallment * p.paidInstallments;
   const totalOutstanding = p.remainingAmount;
 
-  const completionPercent = p.installmentMonths > 0
-    ? Math.round((p.paidInstallments / p.installmentMonths) * 100)
-    : 0;
+  const completionPercent =
+    p.installmentMonths > 0
+      ? Math.round((p.paidInstallments / p.installmentMonths) * 100)
+      : 0;
 
-  const collectionRate = p.sellingPrice > 0
-    ? Math.round((totalPaid / p.sellingPrice) * 100)
-    : 0;
+  const collectionRate =
+    p.sellingPrice > 0
+      ? Math.round((totalPaid / p.sellingPrice) * 100)
+      : 0;
 
-  const { nextPaymentAmount, overdueCarried } = (() => {
-    const r = getNextInstallmentAmount(p);
-    return { nextPaymentAmount: r.nextAmount, overdueCarried: r.overdueCarried };
-  })();
+  const { nextAmount: nextPaymentAmount, overdueCarried } =
+    getNextInstallmentAmount(p);
 
-  const overdueInstallments = p.monthlyInstallment > 0
-    ? Math.floor(overdueCarried / p.monthlyInstallment)
-    : 0;
+  const overdueInstallments =
+    p.monthlyInstallment > 0
+      ? Math.floor(overdueCarried / p.monthlyInstallment)
+      : 0;
 
   return {
     costPrice: p.costPrice,
     advancePayment: p.advancePayment,
-    baseForMarkup,
+    totalPrincipal,
     sellingPrice: p.sellingPrice,
     totalExpectedProfit,
     investorShare,
@@ -123,6 +157,9 @@ export const getEMIPurchaseMetrics = (
     profitPerInstallment,
     realizedProfit,
     remainingProfit,
+    principalPerInstallment,
+    recoveredPrincipal,
+    remainingPrincipal,
     totalPaid,
     totalOutstanding,
     completionPercent,
@@ -135,7 +172,8 @@ export const getEMIPurchaseMetrics = (
   };
 };
 
-// Used in EMIUserManagement for aggregate stats
+// ─── Aggregate Stats ──────────────────────────────────────────────────────────
+
 export interface EMIAggregateStats {
   totalPurchases: number;
   activePurchases: number;
@@ -148,17 +186,19 @@ export interface EMIAggregateStats {
   totalRealizedProfit: number;
 }
 
-export const getEMIAggregateStats = (purchases: EMIPurchase[]): EMIAggregateStats => {
-  const active = purchases.filter(p => p.status === "active");
-  const overdue = purchases.filter(p => p.status === "overdue");
-  const completed = purchases.filter(p => p.status === "completed");
+export const getEMIAggregateStats = (
+  purchases: EMIPurchase[]
+): EMIAggregateStats => {
+  const overdue = purchases.filter((p) => p.status === "overdue");
 
   const totalOutstanding = purchases
-    .filter(p => p.status !== "completed")
+    .filter((p) => p.status !== "completed")
     .reduce((sum, p) => sum + p.remainingAmount, 0);
 
   const totalCollected = purchases.reduce(
-    (sum, p) => sum + p.advancePayment + p.monthlyInstallment * p.paidInstallments, 0
+    (sum, p) =>
+      sum + p.advancePayment + p.monthlyInstallment * p.paidInstallments,
+    0
   );
 
   const totalOverdueAmount = overdue.reduce((sum, p) => {
@@ -178,9 +218,9 @@ export const getEMIAggregateStats = (purchases: EMIPurchase[]): EMIAggregateStat
 
   return {
     totalPurchases: purchases.length,
-    activePurchases: active.length,
+    activePurchases: purchases.filter((p) => p.status === "active").length,
     overduePurchases: overdue.length,
-    completedPurchases: completed.length,
+    completedPurchases: purchases.filter((p) => p.status === "completed").length,
     totalOutstanding,
     totalCollected,
     totalOverdueAmount,
@@ -189,8 +229,7 @@ export const getEMIAggregateStats = (purchases: EMIPurchase[]): EMIAggregateStat
   };
 };
 
-
-import { useMemo } from "react";
+// ─── Form Calculations Hook ───────────────────────────────────────────────────
 
 export const useEMICalculations = (
   costPrice: string,
@@ -200,27 +239,28 @@ export const useEMICalculations = (
   installmentMonths: string,
   investorProfitPercent: string
 ) => {
-
   return useMemo(() => {
     const cost = Number(costPrice) || 0;
     const advance = Number(advancePayment) || 0;
     const months = Number(installmentMonths) || 0;
     const profitPercent = Number(investorProfitPercent) || 50;
 
-    const baseForMarkup = cost - advance;
+    // Principal = amount financed from pool (cost - advance)
+    const totalPrincipal = cost - advance;
 
     let markup = 0;
-
     if (markupType === "percentage") {
-      markup = baseForMarkup * ((Number(markupValue) || 0) / 100);
+      markup = totalPrincipal * ((Number(markupValue) || 0) / 100);
     } else {
       markup = Number(markupValue) || 0;
     }
 
-    const sellingPrice = baseForMarkup + markup;
+    // Selling price = principal + markup (advance already deducted from base)
+    const sellingPrice = totalPrincipal + markup;
 
-    const monthlyEMI =
-      months > 0 ? sellingPrice / months : 0;
+    const monthlyEMI = months > 0 ? sellingPrice / months : 0;
+    const principalPerInstallment = months > 0 ? totalPrincipal / months : 0;
+    const profitPerInstallment = months > 0 ? markup / months : 0;
 
     const investorShare = markup * (profitPercent / 100);
     const platformShare = markup - investorShare;
@@ -228,14 +268,17 @@ export const useEMICalculations = (
     return {
       cost,
       advance,
+      totalPrincipal,
       months,
       markup,
       sellingPrice,
       monthlyEMI,
+      principalPerInstallment,
+      profitPerInstallment,
       investorShare,
       platformShare,
       profitPercent,
-      profit: markup
+      profit: markup,
     };
   }, [
     costPrice,
@@ -243,6 +286,6 @@ export const useEMICalculations = (
     markupValue,
     advancePayment,
     installmentMonths,
-    investorProfitPercent
+    investorProfitPercent,
   ]);
 };

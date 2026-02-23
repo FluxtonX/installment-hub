@@ -1,148 +1,93 @@
 // src/features/investor/components/InvestorStatCards.tsx
-// ✅ UPDATED: 8 cards in 2 rows — Capital flow (Row 1) + Profit flow (Row 2)
 
-import { Users, UserCheck, Wallet, Landmark, Lock, TrendingUp, Clock, ArrowDownCircle } from "lucide-react";
 import { Card, CardContent } from "@/components/ui/card";
-import { type LucideIcon } from "lucide-react";
-import {
-  getInvestors,
-  getInvestorEarnedProfit,
-  getTotalInvestmentPool,
-  getAvailablePool,
-  getTransactionsForInvestor,
-  formatPKR,
-} from "@/lib/localStorage";
-
-interface StatCardProps {
-  title: string;
-  value: string;
-  sub?: string;
-  icon: LucideIcon;
-  color: string;
-  bgColor: string;
-}
-
-const StatCard = ({ title, value, sub, icon: Icon, color, bgColor }: StatCardProps) => (
-  <Card className="card-shadow">
-    <CardContent className="p-5">
-      <div className={`inline-flex p-2 rounded-lg mb-3 ${bgColor}`}>
-        <Icon className={`h-4 w-4 ${color}`} />
-      </div>
-      <p className={`text-2xl font-bold ${color}`}>{value}</p>
-      <p className="text-xs text-muted-foreground mt-1 font-medium">{title}</p>
-      {sub && <p className="text-[10px] text-muted-foreground mt-0.5">{sub}</p>}
-    </CardContent>
-  </Card>
-);
+import { Users, Wallet, TrendingUp, PiggyBank, BarChart3, CircleDollarSign, Clock, ArrowDownCircle } from "lucide-react";
+import { getInvestorAggregateStats, formatPKR } from "@/lib/localStorage";
 
 export const InvestorStatCards = () => {
-  const investors = getInvestors();
-  const activeCount = investors.filter(i => i.status === "active").length;
+  const s = getInvestorAggregateStats();
 
-  // ── Capital ────────────────────────────────────────────────────────────────
-  const totalCapital = getTotalInvestmentPool();
-  const availablePool = getAvailablePool();
-  const allocatedCapital = Math.max(0, totalCapital - availablePool);
-
-  // ── Profit ─────────────────────────────────────────────────────────────────
-  const totalEarnedProfit = investors.reduce((sum, inv) =>
-    sum + getInvestorEarnedProfit(inv.id), 0);
-
-  const totalWithdrawn = investors.reduce((sum, inv) => {
-    const txs = getTransactionsForInvestor(inv.id);
-    return sum + txs.filter(t => t.type === "withdraw").reduce((s, t) => s + t.amount, 0);
-  }, 0);
-
-  const totalReinvested = investors.reduce((sum, inv) => {
-    const txs = getTransactionsForInvestor(inv.id);
-    return sum + txs.filter(t => t.type === "reinvest").reduce((s, t) => s + t.amount, 0);
-  }, 0);
-
-  // Pending = earned but NOT yet withdrawn or reinvested
-  const pendingProfit = Math.max(0, totalEarnedProfit - totalWithdrawn - totalReinvested);
-
-  // ── Row 1: Capital ─────────────────────────────────────────────────────────
-  const row1: StatCardProps[] = [
+  const cards = [
     {
-      title: "Total Investors",
-      value: String(investors.length),
-      sub: `${activeCount} active`,
+      label: "Total Investors",
+      value: String(s.totalInvestors),
+      sub: `${s.activeInvestors} active`,
       icon: Users,
       color: "text-foreground",
-      bgColor: "bg-muted",
+      bg: "bg-muted/40",
     },
     {
-      title: "Active Investors",
-      value: String(activeCount),
-      sub: `${investors.length - activeCount} inactive`,
-      icon: UserCheck,
-      color: "text-amber-500",
-      bgColor: "bg-amber-50 dark:bg-amber-950/30",
-    },
-    {
-      title: "Total Capital",
-      value: formatPKR(totalCapital),
-      sub: "All investor funds",
-      icon: Wallet,
-      color: "text-blue-500",
-      bgColor: "bg-blue-50 dark:bg-blue-950/20",
-    },
-    {
-      title: "Available Pool",
-      value: formatPKR(availablePool),
-      sub: "Ready to deploy",
-      icon: Landmark,
+      label: "Active Investors",
+      value: String(s.activeInvestors),
+      sub: `${s.totalInvestors - s.activeInvestors} inactive`,
+      icon: Users,
       color: "text-emerald-500",
-      bgColor: "bg-emerald-50 dark:bg-emerald-950/20",
-    },
-  ];
-
-  // ── Row 2: Profit ──────────────────────────────────────────────────────────
-  const row2: StatCardProps[] = [
-    {
-      title: "Allocated Capital",
-      value: formatPKR(allocatedCapital),
-      sub: "Locked in active EMIs",
-      icon: Lock,
-      color: "text-violet-500",
-      bgColor: "bg-violet-50 dark:bg-violet-950/20",
+      bg: "bg-emerald-50 dark:bg-emerald-950/20",
     },
     {
-      title: "Total Earned Profit",
-      value: formatPKR(totalEarnedProfit),
-      sub: "Across all investors",
+      label: "Total Capital",
+      value: formatPKR(s.totalCapital),
+      sub: "All active investors",
+      icon: Wallet,
+      color: "text-primary",
+      bg: "bg-primary/5",
+    },
+    {
+      label: "Available Pool",
+      value: formatPKR(s.availablePool),
+      sub: "Ready to deploy",
+      icon: PiggyBank,
+      color: "text-blue-500",
+      bg: "bg-blue-50 dark:bg-blue-950/20",
+    },
+    {
+      label: "Allocated Capital",
+      value: formatPKR(s.allocatedCapital),
+      sub: "In active purchases",
+      icon: BarChart3,
+      color: "text-amber-500",
+      bg: "bg-amber-50 dark:bg-amber-950/20",
+    },
+    {
+      label: "Total Earned Profit",
+      value: formatPKR(s.totalEarnedProfit),
+      sub: "From paid installments",
       icon: TrendingUp,
-      color: "text-emerald-600",
-      bgColor: "bg-emerald-50 dark:bg-emerald-950/20",
+      color: "text-violet-500",
+      bg: "bg-violet-50 dark:bg-violet-950/20",
     },
     {
-      title: "Pending Withdraw",      // ← NEW: earned but not paid out yet
-      value: formatPKR(pendingProfit),
-      sub: "Earned, not yet paid out",
+      label: "Pending Withdraw",
+      value: formatPKR(s.pendingWithdraw),
+      sub: "Earned but not withdrawn",
       icon: Clock,
       color: "text-orange-500",
-      bgColor: "bg-orange-50 dark:bg-orange-950/20",
+      bg: "bg-orange-50 dark:bg-orange-950/20",
     },
     {
-      title: "Total Withdrawn",       // ← NEW: profit already paid out
-      value: formatPKR(totalWithdrawn),
-      sub: "All-time profit paid out",
+      label: "Total Withdrawn",
+      value: formatPKR(s.totalWithdrawn),
+      sub: "All time withdrawals",
       icon: ArrowDownCircle,
       color: "text-rose-500",
-      bgColor: "bg-rose-50 dark:bg-rose-950/20",
+      bg: "bg-rose-50 dark:bg-rose-950/20",
     },
   ];
 
   return (
-    <div className="space-y-4">
-      {/* Row 1 — Capital overview */}
-      <div className="grid grid-cols-2 sm:grid-cols-4 gap-4">
-        {row1.map(c => <StatCard key={c.title} {...c} />)}
-      </div>
-      {/* Row 2 — Profit overview */}
-      <div className="grid grid-cols-2 sm:grid-cols-4 gap-4">
-        {row2.map(c => <StatCard key={c.title} {...c} />)}
-      </div>
+    <div className="grid grid-cols-2 sm:grid-cols-4 gap-4">
+      {cards.map((c) => (
+        <Card key={c.label} className={`card-shadow ${c.bg}`}>
+          <CardContent className="p-4">
+            <div className="flex items-center justify-between mb-2">
+              <p className="text-xs text-muted-foreground font-medium">{c.label}</p>
+              <c.icon className={`h-4 w-4 ${c.color} opacity-70`} />
+            </div>
+            <p className={`text-xl font-bold ${c.color}`}>{c.value}</p>
+            <p className="text-[10px] text-muted-foreground mt-0.5">{c.sub}</p>
+          </CardContent>
+        </Card>
+      ))}
     </div>
   );
 };

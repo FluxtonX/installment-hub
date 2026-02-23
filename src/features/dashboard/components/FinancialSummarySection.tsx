@@ -1,19 +1,19 @@
 import { Users, Wallet, TrendingDown, TrendingUp, Banknote, AlertCircle } from "lucide-react";
 import { StatCard } from "./StatCard";
-import { formatPKR, getTotalInvestmentPool, getAvailablePool, getPurchases, getInvestors } from "@/lib/localStorage";
-import { getCashBalance } from "@/lib/cashLedger";
+import { formatPKR, getTotalInvestmentPool, getAvailablePool, getPurchases, getInvestors,getCashBalance , getAllocatedCapital} from "@/lib/localStorage";
+
 
 export const FinancialSummarySection = () => {
   const totalCapital = getTotalInvestmentPool();
   const purchases = getPurchases();
   const investors = getInvestors();
 
-  const capitalDeployed = purchases
-    .filter(p => p.status !== "completed")
-    .reduce((s, p) => s + p.costPrice, 0);
 
-  const availableCapital = totalCapital - capitalDeployed;
+
+
   const cashBalance = getCashBalance();
+  const availableCapital = getAvailablePool();           // net available (grows as installments paid)
+const capitalDeployed = getAllocatedCapital();
 
   const outstandingReceivables = purchases
     .filter(p => p.status === "active" || p.status === "overdue")
